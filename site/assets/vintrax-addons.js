@@ -23,6 +23,9 @@
       summary box has a share row (share_click, channel only). /?vin=... runs the check on opening.
    6. (2026-12-27) Once per browser session, a quiet request to /api/health.php keeps the hourly
       check of the data sources running (the server emails the owner when one is down).
+   7. (2026-12-27) Under a Bulgarian plate result: email reminders 14 and 3 days before the ГО,
+      ГТП and vignette end dates (/api/remind.php, confirmed by email; reminder_signup in
+      Analytics with which dates only, never the email or plate).
    It watches the site's own requests to /api/*.php and reads their answers;
    it never changes them. */
 (() => {
@@ -248,7 +251,7 @@
           if (ins) params.insurance_status = ins.status;
           if (ins && ins.status === 'active' && ins.insurer) params.insurer = ins.insurer;
           if (vig) params.vignette_status = vig.status;
-          if (ok && !data.error) { gtpOnPlate(sent.plate); setTimeout(gtpPlace, 0); }
+          if (ok && !data.error) { gtpOnPlate(sent.plate); remOnPlate(sent.plate, data.checks); setTimeout(() => { gtpPlace(); remPlace(); }, 0); }
         }
         track('plate_check', params);
       }
@@ -938,6 +941,224 @@
     })();
   }
 
+  // ---------- 7. (2026-12-27) ГО / ГТП / vignette reminders ----------
+  // Under a Bulgarian plate result (after the ИААА card): the end dates the checks found, an email
+  // box and consent. /api/remind.php emails a confirmation link; once confirmed, reminders go out
+  // 14 and 3 days before each date. Analytics (consent only): reminder_signup with which dates were
+  // included, never the email or the plate.
+  const REM_TEXTS = {
+    bg: {
+      title: 'Напомняне преди изтичане',
+      intro: 'Ще ви пишем по имейл 14 и 3 дни преди тези дати:',
+      go: 'Гражданска отговорност', gtp: 'Технически преглед', vignette: 'Винетка', until: 'до',
+      gtpHint: 'Провери техническия преглед по-горе, за да добавиш и неговата дата.',
+      email: 'Имейл',
+      consent: 'Съгласен съм VINTRAX да пази имейла ми, номера и тези дати, за да ми изпрати напомнянията. Мога да ги спра от всяко писмо. ',
+      privacy: 'Поверителност', privacyHref: '/poveritelnost/',
+      submit: 'Напомни ми', sending: 'Изпраща се…',
+      sent: (email) => `Изпратихме писмо за потвърждение до ${email}. Напомнянията започват, след като натиснете линка в него. Проверете и папка „Спам“.`,
+      again: 'Друг имейл',
+      errors: {
+        invalid_email: 'Провери имейла.', consent_required: 'Отбележи съгласието, за да продължиш.',
+        too_many: 'Твърде много заявки. Опитай отново по-късно.', no_dates: 'Няма предстоящи дати за напомняне.',
+        too_fast: 'Опитай отново след секунда.', default: 'Заявката не можа да се изпрати. Опитай отново след малко.',
+      },
+    },
+    en: {
+      title: 'Reminder before expiry',
+      intro: 'We will email you 14 and 3 days before these dates:',
+      go: 'Third-party liability (GO)', gtp: 'Technical inspection', vignette: 'Vignette', until: 'until',
+      gtpHint: 'Check the technical inspection above to add its date too.',
+      email: 'Email',
+      consent: 'I agree that VINTRAX keeps my email, the plate and these dates to send the reminders. I can stop them from any email. ',
+      privacy: 'Privacy', privacyHref: '/en/privacy/',
+      submit: 'Remind me', sending: 'Sending…',
+      sent: (email) => `We sent a confirmation email to ${email}. Reminders start once you click the link in it. Check your Spam folder too.`,
+      again: 'Use another email',
+      errors: {
+        invalid_email: 'Check the email address.', consent_required: 'Tick the consent box to continue.',
+        too_many: 'Too many requests. Try again later.', no_dates: 'There are no upcoming dates to remind you of.',
+        too_fast: 'Try again in a second.', default: 'The request could not be sent. Try again shortly.',
+      },
+    },
+  };
+  const REM_CSS = [
+    '.vx-rem__list{margin:10px 0 0;padding:0;list-style:none;display:grid;gap:6px}',
+    '.vx-rem__list li{font-size:14px;line-height:1.5;color:#0F172A}',
+    '.vx-rem__list b{font-weight:700}',
+    '.vx-rem__form{margin-top:16px;display:grid;gap:12px;max-width:520px}',
+    '.vx-rem__input{display:block;margin-top:6px;width:100%;height:44px;box-sizing:border-box;padding:0 12px;border:1px solid #CBD5E1;border-radius:9px;font:500 16px/1 var(--font-body,Inter,system-ui,sans-serif);color:#0F172A;background:#fff}',
+    '.vx-rem__input:focus-visible{outline:3px solid #93B4FF;outline-offset:2px}',
+    '.vx-rem__check{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:#334155;cursor:pointer}',
+    '.vx-rem__check input{margin:2px 0 0;width:18px;height:18px;flex:none;accent-color:#0047FF}',
+    '.vx-rem__check a{color:#0047FF}',
+    '.vx-rem__hp{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}',
+    '.vx-rem__ok{margin:14px 0 0;padding:12px 14px;border-radius:10px;background:#ECFDF5;color:#065F46;font-size:14px;line-height:1.5}',
+    '.vx-rem .vx-gtp__actions{margin-top:0}',
+  ].join('\n');
+  let remStyled = false;
+  const rem = { plate: null, dates: {}, card: null, lang: null, sig: '', phase: 'form', email: '', consent: false, error: null, busy: false, sentTo: '', shownAt: 0 };
+
+  // The formats the sources use: 2027-03-01, 01.03.2027 (time parts ignored).
+  function remIso(text) {
+    const s = String(text || '').trim();
+    let m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+    if (m) return `${m[1]}-${m[2]}-${m[3]}`;
+    m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(s);
+    return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : null;
+  }
+  function remToday() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  function remOnPlate(plate, checks) {
+    const p = String(plate || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (!p) return;
+    if (p !== rem.plate) {
+      if (rem.card) rem.card.remove();
+      Object.assign(rem, { plate: p, dates: {}, card: null, sig: '', phase: 'form', error: null, busy: false, sentTo: '', shownAt: 0 });
+    }
+    const ins = checks && checks.insurance;
+    const vig = checks && checks.vignette;
+    rem.dates.go = ins && ins.status === 'active' ? remIso(ins.validTo) : null;
+    rem.dates.vignette = vig && (vig.status === 'active' || vig.status === 'not_started') ? remIso(vig.validTo) : null;
+  }
+
+  // Upcoming dates known for the plate on screen; the inspection date once the ИААА check found one.
+  function remKnown() {
+    const today = remToday();
+    const r = gtp.plate === rem.plate ? gtp.result : null;
+    const dates = { go: rem.dates.go, gtp: r && r.valid === true ? remIso(r.validUntil) : null, vignette: rem.dates.vignette };
+    for (const k of Object.keys(dates)) if (!dates[k] || dates[k] <= today) delete dates[k];
+    return dates;
+  }
+
+  function remRender() {
+    gtpStyle();
+    if (!remStyled) { const st = document.createElement('style'); st.textContent = REM_CSS; document.head.appendChild(st); remStyled = true; }
+    const lang = curLang();
+    const T = REM_TEXTS[lang];
+    const dates = remKnown();
+    const card = el('section', 'vx-gtp vx-rem');
+    card.setAttribute('aria-labelledby', 'vx-rem-title');
+    const head = el('div', 'vx-gtp__head');
+    const h = el('h3', 'vx-gtp__title', T.title);
+    h.id = 'vx-rem-title';
+    head.append(h);
+    const body = el('div', 'vx-gtp__body');
+    body.append(el('p', 'vx-gtp__p', T.intro));
+    const list = el('ul', 'vx-rem__list');
+    for (const k of ['go', 'gtp', 'vignette']) {
+      if (!dates[k]) continue;
+      const li = el('li');
+      li.append(el('b', '', T[k]), document.createTextNode(` — ${T.until} ${fmtDate(dates[k])}`));
+      list.append(li);
+    }
+    body.append(list);
+    if (!dates.gtp && rem.phase !== 'sent') body.append(el('p', 'vx-gtp__note', T.gtpHint));
+    if (rem.phase === 'sent') {
+      const ok = el('p', 'vx-rem__ok', T.sent(rem.sentTo));
+      ok.setAttribute('role', 'status');
+      const again = el('button', 'vx-gtp__link', T.again);
+      again.type = 'button';
+      again.addEventListener('click', () => { rem.phase = 'form'; rem.email = ''; remRender(); remPlace(); });
+      const row = el('div', 'vx-gtp__actions');
+      row.style.marginTop = '12px';
+      row.append(again);
+      body.append(ok, row);
+    } else {
+      const form = el('form', 'vx-rem__form');
+      form.noValidate = true;
+      const field = el('div');
+      const label = el('label', 'vx-gtp__label', T.email);
+      label.htmlFor = 'vx-rem-email';
+      const input = el('input', 'vx-rem__input');
+      Object.assign(input, { id: 'vx-rem-email', type: 'email', name: 'email', autocomplete: 'email', inputMode: 'email', value: rem.email, required: true });
+      input.addEventListener('input', () => { rem.email = input.value; });
+      field.append(label, input);
+      const hp = el('div', 'vx-rem__hp');
+      hp.setAttribute('aria-hidden', 'true');
+      const trap = el('input');
+      Object.assign(trap, { type: 'text', name: 'website', tabIndex: -1, autocomplete: 'off' });
+      hp.append(trap);
+      const check = el('label', 'vx-rem__check');
+      const tick = el('input');
+      tick.type = 'checkbox';
+      tick.checked = rem.consent;
+      tick.addEventListener('change', () => { rem.consent = tick.checked; });
+      const words = el('span', '', T.consent);
+      const link = el('a', '', T.privacy);
+      Object.assign(link, { href: T.privacyHref, target: '_blank', rel: 'noopener' });
+      words.append(link);
+      check.append(tick, words);
+      const actions = el('div', 'vx-gtp__actions');
+      const btn = el('button', 'vx-gtp__btn', rem.busy ? T.sending : T.submit);
+      btn.type = 'submit';
+      btn.disabled = rem.busy;
+      actions.append(btn);
+      form.append(field, hp, check, actions);
+      if (rem.error) {
+        const msg = el('p', 'vx-gtp__msg', rem.error);
+        msg.setAttribute('role', 'alert');
+        msg.style.margin = '0';
+        form.append(msg);
+      }
+      form.addEventListener('submit', (e) => { e.preventDefault(); remSubmit(trap.value); });
+      body.append(form);
+    }
+    card.append(head, body);
+    if (rem.card && rem.card.isConnected) rem.card.replaceWith(card);
+    rem.card = card;
+    rem.lang = lang;
+    rem.sig = JSON.stringify(dates);
+    if (!rem.shownAt) rem.shownAt = Date.now();
+  }
+
+  function remPlace() {
+    const anchor = gtpAnchor();
+    const dates = rem.plate && gtp.plate === rem.plate ? remKnown() : {};
+    if (!anchor || !Object.keys(dates).length) {
+      if (rem.card) { rem.card.remove(); rem.card = null; }
+      return;
+    }
+    if (!rem.card || rem.lang !== curLang() || (rem.phase === 'form' && !rem.busy && rem.sig !== JSON.stringify(dates))) remRender();
+    const after = gtp.card && gtp.card.isConnected && gtp.card.previousElementSibling === anchor ? gtp.card : anchor;
+    if (rem.card.previousElementSibling !== after) after.after(rem.card);
+  }
+
+  async function remSubmit(website) {
+    if (rem.busy) return;
+    const lang = curLang();
+    const T = REM_TEXTS[lang];
+    const email = rem.email.trim();
+    const dates = remKnown();
+    let error = null;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) error = 'invalid_email';
+    else if (!rem.consent) error = 'consent_required';
+    else if (!Object.keys(dates).length) error = 'no_dates';
+    if (!error) {
+      rem.busy = true; rem.error = null; remRender(); remPlace();
+      error = 'default';
+      try {
+        const res = await origFetch('/api/remind.php', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, cache: 'no-store',
+          body: JSON.stringify({ email, plate: rem.plate, dates, lang, consent: true, website: website || '', elapsed: Date.now() - rem.shownAt }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) {
+          error = null;
+          rem.phase = 'sent'; rem.sentTo = email;
+          track('reminder_signup', { reminder_items: Object.keys(dates).join(',') });
+        } else if (data && typeof data.error === 'string') error = data.error;
+      } catch (e) { /* network: default message */ }
+      rem.busy = false;
+    }
+    rem.error = error ? (T.errors[error] || T.errors.default) : null;
+    remRender(); remPlace();
+    if (error === 'invalid_email') { const i = rem.card && rem.card.querySelector('#vx-rem-email'); if (i) i.focus(); }
+  }
+
   // ---------- 6. (2026-12-27) hourly check of the data sources ----------
   // InfinityFree has no scheduled jobs, so visitors' browsers start it: once per browser session, a
   // quiet request to /api/health.php with nothing in it. The server answers from its cache and asks
@@ -956,7 +1177,7 @@
     new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); }, 300);
+      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); remPlace(); }, 300);
     }).observe(document.body, { childList: true, subtree: true });
     openPendingVin();
     prefillPlateCountry();

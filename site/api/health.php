@@ -10,6 +10,7 @@ declare(strict_types=1);
 require_once __DIR__ . '/check-plate.php';
 require_once __DIR__ . '/italy-plate.php';
 require_once __DIR__ . '/bg-inspection.php';
+require_once __DIR__ . '/remind.php';
 
 const HEALTH_CACHE = __DIR__ . '/private/health-cache.json';
 const HEALTH_STATE = __DIR__ . '/private/health-alerts.json';
@@ -211,8 +212,10 @@ function health_email(array $alerts, string $checkedAt): array
     return ['subject' => $subject, 'text' => implode("\n", $lines)];
 }
 
-function health_send(array $mail, ?callable $post = null): bool
+function health_send(array $mail, ?callable $post = null, ?int &$status = null, ?string &$reply = null): bool
 {
+    $status = 0;
+    $reply = '';
     $own = is_file(HEALTH_CONFIG) ? (include HEALTH_CONFIG) : null;
     $to = is_array($own) ? ($own['alert_to'] ?? null) : null;
     if (!is_string($to) || !filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
@@ -225,17 +228,40 @@ function health_send(array $mail, ?callable $post = null): bool
         'subject' => $mail['subject'],
         'textContent' => $mail['text'],
     ], JSON_UNESCAPED_UNICODE);
-    $post ??= function (string $url, array $headers, string $body): int {
+    $post ??= function (string $url, array $headers, string $body) use (&$reply): int {
         $curl = curl_init($url);
         curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers,
             CURLOPT_RETURNTRANSFER => true, CURLOPT_CONNECTTIMEOUT => 5, CURLOPT_TIMEOUT => 10]);
-        curl_exec($curl);
+        $reply = (string)curl_exec($curl);
         $status = (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
         curl_close($curl);
         return $status;
     };
     $status = $post('https://api.brevo.com/v3/smtp/email', ['accept: application/json', 'content-type: application/json', 'api-key: ' . $key], (string)$body);
     return $status >= 200 && $status < 300;
+}
+
+// A test email on request: put a random code in private/health-test.txt, then open
+// /api/health.php?test=<code>. The file is deleted when used, so each code works once.
+function health_test_code_ok(string $code, string $file): bool
+{
+    $want = @file_get_contents($file);
+    if ($code === '' || !is_string($want) || strlen(trim($want)) < 16 || !hash_equals(trim($want), $code)) return false;
+    @unlink($file);
+    return true;
+}
+
+function health_test_email(): array
+{
+    return [
+        'subject' => 'VINTRAX: тестово известие',
+        'text' => implode("\n", [
+            'Това е тестово писмо от проверката на източниците на vintrax.info.',
+            'Щом го виждате, известията работят: ако някой източник спре да отговаря, ще получите писмо като това.',
+            '',
+            'Състояние на всички източници: https://vintrax.info/api/health.php',
+        ]),
+    ];
 }
 
 // Runs the checks, saves them and sends any alert. A "down" email that could not be sent is tried
@@ -262,6 +288,25 @@ function health_main(): void
     header('X-Content-Type-Options: nosniff');
     header('X-Robots-Tag: noindex, nofollow');
     @set_time_limit(60);
+    if (isset($_GET['test'])) {
+        if (!health_test_code_ok((string)$_GET['test'], __DIR__ . '/private/health-test.txt')) {
+            http_response_code(403);
+            echo json_encode(['test' => 'refused']);
+            return;
+        }
+        $sent = health_send(health_test_email(), null, $status, $reply);
+        $answer = json_decode((string)$reply, true);
+        echo json_encode(['test' => $sent ? 'sent' : 'failed', 'brevoStatus' => $status,
+            'brevoCode' => is_array($answer) ? ($answer['code'] ?? null) : null,
+            'brevoMessage' => is_array($answer) ? substr((string)($answer['message'] ?? ''), 0, 300) : null], JSON_UNESCAPED_UNICODE);
+        return;
+    }
+    // Reminders (remind.php): once a day after 09:00 Sofia time; a quick no-op otherwise.
+    try {
+        remind_daily(time(), fn(string $to, string $subject, string $text) => remind_send($to, $subject, $text));
+    } catch (Throwable $error) {
+        // never let reminders break the status page
+    }
     $cached = null;
     $raw = @file_get_contents(HEALTH_CACHE);
     if (is_string($raw)) $cached = json_decode($raw, true);

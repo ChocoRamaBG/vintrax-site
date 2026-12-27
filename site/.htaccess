@@ -36,7 +36,7 @@ DirectoryIndex index.html
   # Short promotion links (see go.php).
   RewriteRule ^go\.php$ - [L]
   RewriteRule ^g/([A-Za-z0-9-]{1,40})/?$ go.php?c=$1 [L]
-  RewriteCond %{REQUEST_URI} !^/api/(check-vin|check-insurance|decode-vin|check-recalls|check-plate|subscribe|health)\.php$
+  RewriteCond %{REQUEST_URI} !^/api/(check-vin|check-insurance|decode-vin|check-recalls|check-plate|subscribe|health|remind)\.php$
   RewriteRule \.php$ - [F,L]
   RewriteCond %{REQUEST_FILENAME} -f
   RewriteCond %{REQUEST_FILENAME} !\.html$ [NC]
