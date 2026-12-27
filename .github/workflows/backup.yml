@@ -1,0 +1,67 @@
+name: Backup vintrax.info
+
+# Copies the site from InfinityFree (FTP) into site/ every night and commits what changed, so any
+# earlier version can be restored. Needs one repository secret: FTP_PASSWORD (InfinityFree's FTP
+# password). The Brevo key file, api/private (caches, logs) and .bak copies are never copied.
+on:
+  schedule:
+    - cron: '17 1 * * *'   # every night, about 03:17 Sofia time
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the FTP password secret
+        env:
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          if [ -z "$FTP_PASSWORD" ]; then
+            echo "::error::Add InfinityFree's FTP password as the repository secret FTP_PASSWORD (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+
+      - name: Install lftp
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq lftp
+
+      - name: Copy the site from InfinityFree
+        env:
+          LFTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+        run: |
+          mkdir -p site
+          lftp --env-password -u if0_42745229 ftpupload.net <<'LFTP'
+          set ftp:ssl-allow true
+          set ssl:verify-certificate false
+          set ftp:passive-mode true
+          set net:timeout 30
+          set net:max-retries 3
+          set net:reconnect-interval-base 10
+          mirror --delete --parallel=2 --verbose=1 --exclude '^api/subscribe-config\.php$' --exclude '^api/private/' --exclude '\.bak[^/]*$' --exclude '\.log$' /htdocs site
+          bye
+          LFTP
+
+      - name: Leave out secrets and scratch files
+        run: |
+          rm -f site/api/subscribe-config.php
+          rm -rf site/api/private
+          find site -type f \( -name '*.bak*' -o -name '*.log' \) -delete
+          test -f site/index.html || { echo "::error::site/index.html is missing; the copy looks incomplete."; exit 1; }
+
+      - name: Save changes
+        run: |
+          git config user.name "vintrax-backup"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A site
+          if git diff --cached --quiet; then echo "No changes since the last backup."; exit 0; fi
+          git commit -q -m "Backup $(date -u +%Y-%m-%d)"
+          git push
