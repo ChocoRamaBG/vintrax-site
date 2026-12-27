@@ -1,6 +1,6 @@
 # vintrax-site
 
-Private daily backup of **vintrax.info**. Every night a GitHub Action copies the site from
+Daily backup of **vintrax.info** (public; no keys, passwords or private files are copied). Every night a GitHub Action copies the site from
 InfinityFree over FTP into `site/` and commits whatever changed, so every earlier version of every
 file stays in the history.
 
