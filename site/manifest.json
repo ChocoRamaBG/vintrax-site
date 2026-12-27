@@ -1,0 +1,16 @@
+{
+  "name": "VINTRAX",
+  "short_name": "VINTRAX",
+  "description": "100% free VIN check for mileage history, VIN data, insurance signals and safety recall campaigns.",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#0047ff",
+  "icons": [
+    {
+      "src": "./favicon.svg",
+      "sizes": "64x64",
+      "type": "image/svg+xml"
+    }
+  ]
+}

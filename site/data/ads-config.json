@@ -1,0 +1,12 @@
+{
+  "enabled": false,
+  "provider": "adsense",
+  "client": "ca-pub-8952322399290626",
+  "slots": { "home": "", "guide": "" },
+  "sponsor": {
+    "name": "",
+    "url": "",
+    "headline": { "bg": "", "en": "" },
+    "description": { "bg": "", "en": "" }
+  }
+}

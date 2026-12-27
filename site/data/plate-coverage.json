@@ -1,0 +1,52 @@
+[
+  {
+    "code": "BG",
+    "en": "Bulgaria",
+    "bg": "България",
+    "provider": "bg_public",
+    "summary": {
+      "en": "Insurance and Bulgarian e-vignette checks by plate, plus an optional technical inspection check (you type a code from an image) that returns inspection validity and ECO group; with the full VIN from the registration certificate it also shows the mileage recorded at inspections.",
+      "bg": "Проверки за Гражданска отговорност и българска е-винетка по номер, плюс проверка на техническия преглед (с код от изображение), която връща валидност и ЕКО група; с пълния VIN от талона показва и записания пробег от прегледите."
+    }
+  },
+  {
+    "code": "NL",
+    "en": "Netherlands",
+    "bg": "Нидерландия",
+    "provider": "rdw",
+    "summary": {
+      "en": "Vehicle details, inspection expiry, insurance indicator and official odometer judgement. Exact mileage readings are not published in this dataset.",
+      "bg": "Данни за автомобила, срок на прегледа, индикатор за застраховка и официална оценка на километража. Точни показания не се публикуват в тази база."
+    }
+  },
+  {
+    "code": "GB",
+    "en": "United Kingdom",
+    "bg": "Великобритания",
+    "provider": "mot",
+    "summary": {
+      "en": "MOT inspection results and dated mileage readings. Coverage depends on the vehicle and jurisdiction.",
+      "bg": "Резултати от прегледи MOT и записи за пробега с дати. Покритието зависи от автомобила и юрисдикцията."
+    }
+  },
+  {
+    "code": "IL",
+    "en": "Israel",
+    "bg": "Израел",
+    "provider": "israel",
+    "summary": {
+      "en": "Public passenger and light-commercial vehicle records: make, model, year, fuel, inspection and licensing dates, plus the latest recorded mileage where available. Some register values are in Hebrew.",
+      "bg": "Публични записи за леки и лекотоварни автомобили: марка, модел, година, гориво, дати на преглед и регистрация, плюс последен записан пробег, когато е наличен. Част от стойностите са на иврит."
+    }
+  },
+  {
+    "code": "IT",
+    "en": "Italy",
+    "bg": "Италия",
+    "provider": "italian_revisions",
+    "summary": {
+      "en": "Inspection dates, outcomes and recorded kilometres after 1 June 2018. A vehicle category and human verification are required. No make, model, VIN or complete vehicle history is returned.",
+      "bg": "Дати, резултати и записан пробег от прегледи след 1 юни 2018 г. Изискват се категория на превозното средство и код от изображение. Не се връщат марка, модел, VIN или пълна история на автомобила."
+    }
+  }
+]
