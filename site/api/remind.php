@@ -173,13 +173,17 @@ function remind_tidy(array &$store, int $now): void
 
 function remind_send(string $to, string $subject, string $text, ?callable $post = null): bool
 {
+    // Sender: the site's own address (vintrax.info is authenticated in Brevo); replies go to the owner.
     $own = is_file(REMIND_SENDER) ? (include REMIND_SENDER) : null;
-    $from = is_array($own) ? ($own['alert_to'] ?? null) : null;
+    $owner = is_array($own) ? ($own['alert_to'] ?? null) : null;
+    $from = is_array($own) && is_string($own['sender'] ?? null) ? $own['sender'] : $owner;
     $config = is_file(__DIR__ . '/subscribe-config.php') ? (include __DIR__ . '/subscribe-config.php') : null;
     $key = is_array($config) ? ($config['api_key'] ?? null) : null;
     if (!is_string($from) || !is_string($key) || $key === '') return false;
-    $body = json_encode(['sender' => ['name' => 'VINTRAX', 'email' => $from], 'to' => [['email' => $to]],
-        'subject' => $subject, 'textContent' => $text], JSON_UNESCAPED_UNICODE);
+    $message = ['sender' => ['name' => 'VINTRAX', 'email' => $from], 'to' => [['email' => $to]],
+        'subject' => $subject, 'textContent' => $text];
+    if (is_string($owner) && $owner !== $from) $message['replyTo'] = ['email' => $owner];
+    $body = json_encode($message, JSON_UNESCAPED_UNICODE);
     $post ??= function (string $url, array $headers, string $body): int {
         $curl = curl_init($url);
         curl_setopt_array($curl, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $body, CURLOPT_HTTPHEADER => $headers,

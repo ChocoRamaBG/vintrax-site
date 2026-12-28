@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex,nofollow"><title>vx-render</title></head>
+<body><div id="vx-out"></div>
+<script type="module">
+const q = new URLSearchParams(location.hash.slice(1));
+const target = q.get('path');
+if (target && window.parent !== window) {
+  const bundle = q.get('b') || 'index-Vm1227i.js', dv = q.get('dv') || '1';
+  const send = m => { try { parent.postMessage(Object.assign({ vxr: true, path: target }, m), location.origin); } catch (e) {} };
+  window.addEventListener('error', e => send({ warn: 'error: ' + (e.message || e) }));
+  window.addEventListener('unhandledrejection', e => send({ warn: 'rejection: ' + (e.reason && e.reason.message || e.reason) }));
+  try {
+    if (!/^\/[a-z0-9\/-]*$/.test(target) || !/^[A-Za-z0-9_.-]+\.js$/.test(bundle)) throw new Error('bad params');
+    history.replaceState(null, '', target);
+    window.__vxSSR = true;
+    const L = (target.match(/^\/(it|de|nl)(?:\/|$)/) || [])[1];
+    if (L) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = '/assets/vintrax-i18n-' + L + '.js?v=' + dv; s.onload = res; s.onerror = () => rej(new Error('dict load failed')); document.head.appendChild(s); });
+    const app = await import('/assets/' + bundle);
+    const radix = await import('/assets/radix-ui-Bn_bpPeY.js');
+    const ssr = await import('/assets/vx-ssr.js');
+    const R = radix.r;
+    const html = ssr.renderToString(R.createElement(app.__vxApp));
+    const box = document.createElement('div'); box.id = 'vx-client'; document.body.appendChild(box);
+    app.__vxDom.createRoot(box).render(R.createElement(app.__vxApp));
+    await new Promise(r => setTimeout(r, 1200));
+    send({ html, lang: document.documentElement.lang, title: document.title, head: document.head.innerHTML });
+  } catch (e) { send({ err: String(e && e.stack || e) }); }
+}
+</script>
+</body></html>

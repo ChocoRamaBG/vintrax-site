@@ -70,10 +70,20 @@ if (json_last_error() !== JSON_ERROR_NONE || !is_array(json_decode($upstream['bo
 }
 
 try {
-    send_json(vt_history($data, $vin));
+    $history = vt_history($data, $vin);
 } catch (RuntimeException) {
     send_json(['error' => 'Неочакван отговор от държавната база данни.'], 502);
 }
+// Anonymous counts for /statistika/ (stats-lib.php): make, mileage verdict and band only, never the VIN.
+try {
+    if (is_file(__DIR__ . '/stats-lib.php')) {
+        require_once __DIR__ . '/stats-lib.php';
+        vx_stats_vin($vin, $history);
+    }
+} catch (Throwable) {
+    // statistics never stop a check
+}
+send_json($history);
 
 function send_json(array $payload, int $status = 200): void
 {

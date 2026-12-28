@@ -2,7 +2,7 @@
    - Loads the AdSense tag for ca-pub-8952322399290626. That tag brings Google's certified consent
      banner (AdSense "Privacy & messaging"), which Google shows once the site is approved for ads.
    - Until Google's banner shows (site not approved yet, or Google's script blocked by an ad blocker),
-     the site shows its own small banner, in Bulgarian or English, for Google Analytics only.
+     the site shows its own small banner, in the page's language (bg, en, it, de, nl), for Google Analytics only.
      Its choice is kept in the first-party cookie "vx_consent" for 6 months.
    - Google's choice (IAB TCF API, __tcfapi) always wins when there is one. Ads only ever use Google's
      choice: TCF Purpose 1 and Google (vendor 755). Analytics: TCF Purpose 1, or our banner's choice.
@@ -127,8 +127,26 @@
       link: 'Privacy policy', href: '/en/privacy/',
       no: 'Decline', yes: 'Accept', settings: 'Cookie settings',
     },
+    it: {
+      title: 'Cookie',
+      body: 'Usiamo Google Analytics per capire quali verifiche vengono usate e per migliorare il sito. Si attiva solo se acconsenti. I cookie necessari al funzionamento del sito sono sempre attivi.',
+      link: 'Informativa sulla privacy', href: '/it/privacy/',
+      no: 'Rifiuta', yes: 'Accetta', settings: 'Impostazioni dei cookie',
+    },
+    de: {
+      title: 'Cookies',
+      body: 'Wir nutzen Google Analytics, um zu sehen, welche Abfragen genutzt werden, und um die Website zu verbessern. Das läuft nur, wenn Sie zustimmen. Cookies, die für den Betrieb der Website nötig sind, sind immer aktiv.',
+      link: 'Datenschutzerklärung', href: '/de/datenschutz/',
+      no: 'Ablehnen', yes: 'Akzeptieren', settings: 'Cookie-Einstellungen',
+    },
+    nl: {
+      title: 'Cookies',
+      body: 'We gebruiken Google Analytics om te zien welke checks worden gebruikt en om de site te verbeteren. Dit staat alleen aan als je akkoord gaat. Cookies die de site nodig heeft om te werken, staan altijd aan.',
+      link: 'Privacybeleid', href: '/nl/privacy/',
+      no: 'Weigeren', yes: 'Accepteren', settings: 'Cookie-instellingen',
+    },
   };
-  const lang = () => (/^\/en(\/|$)/.test(location.pathname) ? 'en' : 'bg');
+  const lang = () => { const m = location.pathname.match(/^\/(en|it|de|nl)(?:\/|$)/); return m ? m[1] : 'bg'; };
 
   const CSS = `
     :host { all: initial; }

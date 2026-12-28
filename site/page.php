@@ -10,7 +10,7 @@ function vintrax_page_response(string $requestUri, string $root, string $nonce):
     $canonical = rtrim($stem, '/') . '/';
     $known = isset($routes[$canonical]);
     if ($known && $path !== $canonical) return ['status' => 301, 'headers' => ['Location' => $canonical], 'body' => ''];
-    $file = $known ? $routes[$canonical] : (str_starts_with($path, '/en/') || $path === '/en' ? '404-en.html' : '404.html');
+    $file = $known ? $routes[$canonical] : (preg_match('~^/(?:en|it|de|nl)(?:/|$)~', $path) ? '404-en.html' : '404.html');
     // The manifest contains relative build paths; never open a requested path.
     if (!is_string($file) || !preg_match('~^(?:[a-z0-9-]+/)*[a-z0-9-]+\.html$~D', $file)) return ['status' => 503, 'headers' => [], 'body' => 'Page unavailable.'];
     $body = @file_get_contents($root . '/' . $file);

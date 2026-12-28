@@ -10,7 +10,9 @@
   const SNOOZE_DAYS = 30;
   // The site switches language without reloading the page, so the language is read
   // from the address each time it is needed (/en/... is English).
-  const curLang = () => (/^\/en(?:\/|$)/.test(location.pathname) ? 'en' : 'bg');
+  // /it/, /de/ and /nl/ (2026-12-27): the card is translated, the e-mails stay in English.
+  const curLang = () => { const m = location.pathname.match(/^\/(en|it|de|nl)(?:\/|$)/); return m ? m[1] : 'bg'; };
+  const mailLang = (lang) => (lang === 'bg' ? 'bg' : 'en');
 
   const TEXTS = {
     bg: {
@@ -46,6 +48,57 @@
       failed: 'Something went wrong. Please try again in a moment.',
       close: 'Close',
       confirmed: 'Your subscription is confirmed. Thank you!'
+    },
+    it: {
+      eyebrow: 'Gratis',
+      title: "Consigli per comprare un'auto via email",
+      body: "Brevi email (in inglese) sui trucchi dei venditori, cosa controllare quando vedi l'auto e le nuove verifiche gratuite su VINTRAX. Niente spam, ti disiscrivi con un clic.",
+      label: 'Indirizzo email',
+      placeholder: 'tu@esempio.it',
+      button: 'Iscrivimi',
+      sending: 'Invio…',
+      fine: "Ti invieremo un'email di conferma. Dettagli nella nostra ",
+      privacy: 'Informativa sulla privacy',
+      privacyUrl: '/it/privacy/',
+      success: "Quasi fatto! Apri l'email che ti abbiamo appena inviato e conferma l'iscrizione.",
+      badEmail: "Controlla l'indirizzo email.",
+      failed: 'Qualcosa è andato storto. Riprova tra poco.',
+      close: 'Chiudi',
+      confirmed: "L'iscrizione è confermata. Grazie!"
+    },
+    de: {
+      eyebrow: 'Kostenlos',
+      title: 'Tipps zum Autokauf per E-Mail',
+      body: 'Kurze E-Mails (auf Englisch) zu Tricks von Verkäufern, worauf Sie bei der Besichtigung achten sollten, und neuen kostenlosen Abfragen bei VINTRAX. Kein Spam, Abmeldung mit einem Klick.',
+      label: 'E-Mail-Adresse',
+      placeholder: 'sie@beispiel.de',
+      button: 'Abonnieren',
+      sending: 'Wird gesendet…',
+      fine: 'Wir senden Ihnen eine Bestätigungs-E-Mail. Details in unserer ',
+      privacy: 'Datenschutzerklärung',
+      privacyUrl: '/de/datenschutz/',
+      success: 'Fast geschafft! Öffnen Sie die E-Mail, die wir gerade gesendet haben, und bestätigen Sie das Abo.',
+      badEmail: 'Bitte prüfen Sie die E-Mail-Adresse.',
+      failed: 'Etwas ist schiefgelaufen. Versuchen Sie es gleich noch einmal.',
+      close: 'Schließen',
+      confirmed: 'Ihr Abo ist bestätigt. Vielen Dank!'
+    },
+    nl: {
+      eyebrow: 'Gratis',
+      title: 'Tips voor het kopen van een auto per e-mail',
+      body: 'Korte e-mails (in het Engels) over trucs van verkopers, waar je op let bij een bezichtiging en nieuwe gratis checks op VINTRAX. Geen spam, afmelden met één klik.',
+      label: 'E-mailadres',
+      placeholder: 'jij@voorbeeld.nl',
+      button: 'Aanmelden',
+      sending: 'Bezig met versturen…',
+      fine: 'We sturen je een bevestigingsmail. Details in ons ',
+      privacy: 'privacybeleid',
+      privacyUrl: '/nl/privacy/',
+      success: 'Bijna klaar! Open de e-mail die we net hebben gestuurd en bevestig je aanmelding.',
+      badEmail: 'Controleer het e-mailadres.',
+      failed: 'Er ging iets mis. Probeer het zo opnieuw.',
+      close: 'Sluiten',
+      confirmed: 'Je aanmelding is bevestigd. Bedankt!'
     }
   };
 
@@ -171,7 +224,7 @@
         const r = await fetch('/api/subscribe.php', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-          body: JSON.stringify({ email, lang, website: hp.value, elapsed: Date.now() - shownAt, page: location.pathname })
+          body: JSON.stringify({ email, lang: mailLang(lang), website: hp.value, elapsed: Date.now() - shownAt, page: location.pathname })
         });
         const j = await r.json().catch(() => ({}));
         if (r.ok && j.ok) {
@@ -200,7 +253,7 @@
     }
     return null;
   };
-  const checksDone = (sec) => /Проверките приключиха|Checks finished/.test(sec.textContent || '');
+  const checksDone = (sec) => /Проверките приключиха|Checks finished|Verifiche completate|Abfragen abgeschlossen|Checks voltooid/.test(sec.textContent || '');
 
   let busy = false;
   let replacing = false;

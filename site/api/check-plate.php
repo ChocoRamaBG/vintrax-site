@@ -2,6 +2,19 @@
 declare(strict_types=1);
 require_once __DIR__ . '/data-integrity.php';
 
+// Anonymous counts for /statistika/ (stats-lib.php): region letters and statuses only, never the plate.
+function plate_stats(string $kind, string $plate, array $result): void
+{
+    try {
+        if (!is_file(__DIR__ . '/stats-lib.php')) return;
+        require_once __DIR__ . '/stats-lib.php';
+        if ($kind === 'gtp') vx_stats_gtp($result);
+        else vx_stats_plate($plate, $result);
+    } catch (Throwable $error) {
+        // statistics never stop a check
+    }
+}
+
 // Kept callable separately so provider fixtures can be tested without HTTP requests.
 function plate_main(): void
 {
@@ -40,10 +53,14 @@ function plate_main(): void
                 // Inspection validity, ECO group and VIN from ИА „Автомобилна администрация“ (visitor types the code).
                 require_once __DIR__ . '/bg-inspection.php';
                 if (!rta_request_valid($input)) plate_send(['error' => 'invalid_request'], 400);
-                plate_send($base + rta_lookup($plate, $input));
+                $found = rta_lookup($plate, $input);
+                plate_stats('gtp', $plate, $found);
+                plate_send($base + $found);
             }
             require_once __DIR__ . '/check-insurance.php';
-            plate_send($base + plate_lookup_bulgaria($plate));
+            $found = plate_lookup_bulgaria($plate);
+            plate_stats('plate', $plate, $found);
+            plate_send($base + $found);
         }
         if ($country === 'NL') {
             $url = 'https://opendata.rdw.nl/resource/m9d7-ebf2.json?' . http_build_query(['kenteken' => $plate, '$limit' => 1]);

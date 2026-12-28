@@ -11,6 +11,7 @@ require_once __DIR__ . '/check-plate.php';
 require_once __DIR__ . '/italy-plate.php';
 require_once __DIR__ . '/bg-inspection.php';
 require_once __DIR__ . '/remind.php';
+require_once __DIR__ . '/stats-page.php';
 
 const HEALTH_CACHE = __DIR__ . '/private/health-cache.json';
 const HEALTH_STATE = __DIR__ . '/private/health-alerts.json';
@@ -22,8 +23,9 @@ const HEALTH_FAKE_VIN = 'WVWZZZ1KZ6W000001';
 // Email alerts (2026-12-27): InfinityFree has no scheduled jobs, so visitors' browsers start the
 // hourly check (vintrax-addons.js, module 6). A source that fails 2 checks in a row sends one email
 // through Brevo (the newsletter's key, from subscribe-config.php), again after 24 hours if it is
-// still down, and one more when it works again. Sender and recipient: the verified Brevo sender,
-// set in private/health-config.php (['alert_to' => '...']), which the public backup leaves out.
+// still down, and one more when it works again. Recipient and sender are set in
+// private/health-config.php (['alert_to' => owner, 'sender' => site address]), which the public
+// backup leaves out; without 'sender' the owner's address sends.
 const HEALTH_CONFIG = __DIR__ . '/private/health-config.php';
 const HEALTH_ALERT_AFTER = 2;
 const HEALTH_ALERT_REPEAT = 86400;
@@ -223,7 +225,7 @@ function health_send(array $mail, ?callable $post = null, ?int &$status = null, 
     $key = is_array($config) ? ($config['api_key'] ?? null) : null;
     if (!is_string($key) || $key === '') return false;
     $body = json_encode([
-        'sender' => ['name' => 'VINTRAX', 'email' => $to],
+        'sender' => ['name' => 'VINTRAX', 'email' => is_string($own['sender'] ?? null) ? $own['sender'] : $to],
         'to' => [['email' => $to]],
         'subject' => $mail['subject'],
         'textContent' => $mail['text'],
@@ -301,11 +303,27 @@ function health_main(): void
             'brevoMessage' => is_array($answer) ? substr((string)($answer['message'] ?? ''), 0, 300) : null], JSON_UNESCAPED_UNICODE);
         return;
     }
+    // On request, rebuild the statistics pages now (code in private/stats-build.txt, used once).
+    if (isset($_GET['stats'])) {
+        if (!health_test_code_ok((string)$_GET['stats'], __DIR__ . '/private/stats-build.txt')) {
+            http_response_code(403);
+            echo json_encode(['stats' => 'refused']);
+            return;
+        }
+        echo json_encode(['stats' => vx_stats_publish()], JSON_UNESCAPED_UNICODE);
+        return;
+    }
     // Reminders (remind.php): once a day after 09:00 Sofia time; a quick no-op otherwise.
     try {
         remind_daily(time(), fn(string $to, string $subject, string $text) => remind_send($to, $subject, $text));
     } catch (Throwable $error) {
         // never let reminders break the status page
+    }
+    // Statistics pages (stats-page.php): rebuilt once a day.
+    try {
+        vx_stats_daily(time());
+    } catch (Throwable $error) {
+        // never let the statistics break the status page
     }
     $cached = null;
     $raw = @file_get_contents(HEALTH_CACHE);

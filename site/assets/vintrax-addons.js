@@ -26,6 +26,7 @@
    7. (2026-12-27) Under a Bulgarian plate result: email reminders 14 and 3 days before the ГО,
       ГТП and vignette end dates (/api/remind.php, confirmed by email; reminder_signup in
       Analytics with which dates only, never the email or plate).
+   8. (2026-12-27) A "Статистика" / "Statistics" link in the footer, to /statistika/.
    It watches the site's own requests to /api/*.php and reads their answers;
    it never changes them. */
 (() => {
@@ -33,8 +34,12 @@
 
   const GA_ID = 'G-2L397J59GD';
   // The site switches language without reloading the page, so the language is read
-  // from the address each time it is needed (/en/... is English).
-  const curLang = () => (/^\/en(?:\/|$)/.test(location.pathname) ? 'en' : 'bg');
+  // from the address each time it is needed (/en/... is English; /it/, /de/ and /nl/ since 2026-12-27).
+  const curLang = () => { const m = location.pathname.match(/^\/(en|it|de|nl)(?:\/|$)/); return m ? m[1] : 'bg'; };
+  const LOCALES = { bg: 'bg-BG', en: 'en-GB', it: 'it-IT', de: 'de-DE', nl: 'nl-NL' };
+  // Language home page, and the language the e-mail services use (they write in Bulgarian or English).
+  const homePath = (lang) => (lang === 'bg' ? '/' : '/' + lang + '/');
+  const mailLang = (lang) => (lang === 'bg' ? 'bg' : 'en');
 
   // ---------- Bulgarian plate regions (Latin letters as written on plates) ----------
   const REGIONS = {
@@ -80,6 +85,12 @@
       yearNote: 'по VIN', none: 'няма записи от прегледи', unknown: 'не е разпозната', loading: 'проверява се…', km: 'км' },
     en: { title: 'Quick summary', mileage: 'Latest recorded mileage', inspection: 'inspection', year: 'Year of manufacture',
       yearNote: 'from the VIN', none: 'no inspection records', unknown: 'not recognised', loading: 'checking…', km: 'km' },
+    it: { title: 'Riepilogo rapido', mileage: 'Ultimo chilometraggio registrato', inspection: 'revisione', year: 'Anno di produzione',
+      yearNote: 'dal VIN', none: 'nessuna revisione registrata', unknown: 'non riconosciuto', loading: 'verifica in corso…', km: 'km' },
+    de: { title: 'Kurzübersicht', mileage: 'Zuletzt erfasster Kilometerstand', inspection: 'Prüfung', year: 'Baujahr',
+      yearNote: 'laut FIN', none: 'keine Prüfeinträge', unknown: 'nicht erkannt', loading: 'wird geprüft…', km: 'km' },
+    nl: { title: 'Kort overzicht', mileage: 'Laatst geregistreerde kilometerstand', inspection: 'keuring', year: 'Bouwjaar',
+      yearNote: 'volgens het VIN', none: 'geen keuringsgegevens', unknown: 'niet herkend', loading: 'bezig met controleren…', km: 'km' },
   };
 
   const CSS = [
@@ -107,7 +118,7 @@
   const state = { vin: null, history: undefined, vehicle: undefined };
   let box = null;
 
-  const fmtKm = (n, lang, T) => new Intl.NumberFormat(lang === 'en' ? 'en-GB' : 'bg-BG').format(n).replace(/ | /g, ' ') + ' ' + T.km;
+  const fmtKm = (n, lang, T) => new Intl.NumberFormat(LOCALES[lang] || 'bg-BG').format(n).replace(/ | /g, ' ') + ' ' + T.km;
   function fmtDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
     return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
@@ -304,6 +315,66 @@
       addVinLabel: 'VIN from the certificate', addVinSubmit: 'Show mileage', vinTyped: 'entered by you',
       vinInvalid: 'A VIN has exactly 17 characters: Latin letters and digits, no I, O or Q.',
       vinMismatch: (end) => `This VIN does not end in ${end}, as the register shows. Check the certificate.`,
+    },
+    it: {
+      title: 'Revisione tecnica e gruppo ECO',
+      source: 'Fonte: Agenzia bulgara per il trasporto stradale (IAAA)',
+      intro: "Verifica se la revisione tecnica è valida e il gruppo ECO. Il registro chiede un codice da un'immagine.",
+      start: 'Verifica', codeLabel: "Codice dell'immagine", codeHelp: "4 caratteri, come nell'immagine", submit: 'Continua',
+      refresh: 'Nuovo codice', rejected: 'Il codice non corrisponde o è scaduto. Digita il nuovo codice.', codeRequired: "Digita i 4 caratteri dell'immagine.",
+      loading: 'Verifica in corso…', inspection: 'Revisione tecnica', validUntil: 'valida fino al', expired: 'scaduta il',
+      valid: 'Valida', invalid: 'Nessuna revisione valida', initial: 'iniziale', eco: 'Gruppo ECO', noEco: 'Nessun dato',
+      vin: 'VIN', mileage: 'Ultimo chilometraggio registrato', inspectionOn: 'revisione', records: (n) => `${n} ${n === 1 ? 'revisione registrata' : 'revisioni registrate'}`,
+      noMileage: 'Nessun chilometraggio registrato alle revisioni', rollback: 'In seguito è stata registrata una lettura più bassa: controlla il report completo.',
+      mileageError: 'Al momento non è stato possibile verificare i chilometri.', fullReport: 'Report VIN completo →',
+      notFound: 'Nessun dato sulla revisione tecnica per questa targa.', invalidPlate: 'Il registro non ha accettato questa targa.',
+      error: 'Il registro non ha risposto. Riprova tra poco.', again: 'Riprova', km: 'km',
+      note: 'Dati del registro pubblico al momento della verifica. VINTRAX non conserva la targa.',
+      addVinTitle: 'Chilometri registrati alle revisioni',
+      addVinHelp: (end) => end ? `Il registro mostra solo la parte finale del VIN (…${end}). Inserisci il VIN completo dal libretto di circolazione (campo E) per vedere i chilometri.` : 'Inserisci il VIN completo dal libretto di circolazione (campo E) per vedere i chilometri.',
+      addVinLabel: 'VIN dal libretto', addVinSubmit: 'Mostra i chilometri', vinTyped: 'inserito da te',
+      vinInvalid: 'Un VIN ha esattamente 17 caratteri: lettere latine e cifre, senza I, O o Q.',
+      vinMismatch: (end) => `Questo VIN non finisce con ${end}, come mostra il registro. Controlla il libretto.`,
+    },
+    de: {
+      title: 'Technische Prüfung und ECO-Gruppe',
+      source: 'Quelle: Bulgarische Straßenverkehrsbehörde (IAAA)',
+      intro: 'Prüfen Sie, ob die technische Prüfung gültig ist, und die ECO-Gruppe. Das Register verlangt einen Code aus einem Bild.',
+      start: 'Abfragen', codeLabel: 'Code aus dem Bild', codeHelp: '4 Zeichen, wie im Bild', submit: 'Weiter',
+      refresh: 'Neuer Code', rejected: 'Der Code passt nicht oder ist abgelaufen. Geben Sie den neuen Code ein.', codeRequired: 'Geben Sie die 4 Zeichen aus dem Bild ein.',
+      loading: 'Wird geprüft…', inspection: 'Technische Prüfung', validUntil: 'gültig bis', expired: 'abgelaufen am',
+      valid: 'Gültig', invalid: 'Keine gültige Prüfung', initial: 'Erstprüfung', eco: 'ECO-Gruppe', noEco: 'Keine Daten',
+      vin: 'FIN', mileage: 'Zuletzt erfasster Kilometerstand', inspectionOn: 'Prüfung', records: (n) => `${n} ${n === 1 ? 'Prüfeintrag' : 'Prüfeinträge'}`,
+      noMileage: 'Keine Kilometerstände aus Prüfungen', rollback: 'Später wurde ein niedrigerer Stand erfasst – prüfen Sie den vollständigen Bericht.',
+      mileageError: 'Der Kilometerstand konnte gerade nicht geprüft werden.', fullReport: 'Vollständiger FIN-Bericht →',
+      notFound: 'Keine Daten zur technischen Prüfung für dieses Kennzeichen.', invalidPlate: 'Das Register hat dieses Kennzeichen nicht akzeptiert.',
+      error: 'Das Register hat nicht geantwortet. Versuchen Sie es gleich noch einmal.', again: 'Erneut versuchen', km: 'km',
+      note: 'Daten aus dem öffentlichen Register zum Zeitpunkt der Abfrage. VINTRAX speichert das Kennzeichen nicht.',
+      addVinTitle: 'Bei Prüfungen erfasste Kilometerstände',
+      addVinHelp: (end) => end ? `Das Register zeigt nur das Ende der FIN (…${end}). Geben Sie die vollständige FIN aus der Zulassungsbescheinigung (Feld E) ein, um den Kilometerstand zu sehen.` : 'Geben Sie die vollständige FIN aus der Zulassungsbescheinigung (Feld E) ein, um den Kilometerstand zu sehen.',
+      addVinLabel: 'FIN aus der Zulassungsbescheinigung', addVinSubmit: 'Kilometerstand anzeigen', vinTyped: 'von Ihnen eingegeben',
+      vinInvalid: 'Eine FIN hat genau 17 Zeichen: lateinische Buchstaben und Ziffern, ohne I, O oder Q.',
+      vinMismatch: (end) => `Diese FIN endet nicht auf ${end}, wie das Register zeigt. Prüfen Sie die Zulassungsbescheinigung.`,
+    },
+    nl: {
+      title: 'Technische keuring en ECO-groep',
+      source: 'Bron: Bulgaarse wegtransportautoriteit (IAAA)',
+      intro: 'Controleer of de technische keuring geldig is en wat de ECO-groep is. Het register vraagt om een code uit een afbeelding.',
+      start: 'Controleren', codeLabel: 'Code uit de afbeelding', codeHelp: '4 tekens, zoals in de afbeelding', submit: 'Verder',
+      refresh: 'Nieuwe code', rejected: 'De code klopte niet of is verlopen. Typ de nieuwe code.', codeRequired: 'Typ de 4 tekens uit de afbeelding.',
+      loading: 'Bezig met controleren…', inspection: 'Technische keuring', validUntil: 'geldig tot', expired: 'verlopen op',
+      valid: 'Geldig', invalid: 'Geen geldige keuring', initial: 'eerste keuring', eco: 'ECO-groep', noEco: 'Geen gegevens',
+      vin: 'VIN', mileage: 'Laatst geregistreerde kilometerstand', inspectionOn: 'keuring', records: (n) => `${n} ${n === 1 ? 'keuringsregistratie' : 'keuringsregistraties'}`,
+      noMileage: 'Geen kilometerstanden van keuringen', rollback: 'Later is een lagere stand geregistreerd – bekijk het volledige rapport.',
+      mileageError: 'De kilometerstand kon nu niet worden gecontroleerd.', fullReport: 'Volledig VIN-rapport →',
+      notFound: 'Geen gegevens over de technische keuring voor dit kenteken.', invalidPlate: 'Het register accepteerde dit kenteken niet.',
+      error: 'Het register reageerde niet. Probeer het zo opnieuw.', again: 'Opnieuw proberen', km: 'km',
+      note: 'Gegevens uit het openbare register op het moment van de check. VINTRAX bewaart het kenteken niet.',
+      addVinTitle: 'Bij keuringen geregistreerde kilometerstanden',
+      addVinHelp: (end) => end ? `Het register toont alleen het einde van het VIN (…${end}). Vul het volledige VIN uit het kentekenbewijs (veld E) in om de kilometerstand te zien.` : 'Vul het volledige VIN uit het kentekenbewijs (veld E) in om de kilometerstand te zien.',
+      addVinLabel: 'VIN uit het kentekenbewijs', addVinSubmit: 'Kilometerstand tonen', vinTyped: 'door jou ingevuld',
+      vinInvalid: 'Een VIN heeft precies 17 tekens: Latijnse letters en cijfers, zonder I, O of Q.',
+      vinMismatch: (end) => `Dit VIN eindigt niet op ${end}, zoals het register laat zien. Controleer het kentekenbewijs.`,
     },
   };
   const GTP_CSS = [
@@ -548,7 +619,7 @@
 
   function gtpOpenReport(vin) {
     try { sessionStorage.setItem('vx_open_vin', vin); } catch (e) { /* ignore */ }
-    location.href = curLang() === 'en' ? '/en/' : '/';
+    location.href = homePath(curLang());
   }
 
   function gtpItem(label, value, cls, note) {
@@ -702,7 +773,7 @@
     let vin = null;
     try { vin = sessionStorage.getItem('vx_open_vin'); sessionStorage.removeItem('vx_open_vin'); } catch (e) { vin = null; }
     // A shared link: /?vin=... or /en/?vin=... on the home page.
-    if (!vin && /^\/(?:en\/?)?$/.test(location.pathname)) {
+    if (!vin && /^\/(?:(?:en|it|de|nl)\/?)?$/.test(location.pathname)) {
       try { vin = String(new URLSearchParams(location.search).get('vin') || '').toUpperCase().replace(/[\s-]/g, ''); } catch (e) { vin = null; }
     }
     if (!vin || !/^[A-HJ-NPR-Z0-9]{17}$/.test(vin)) return;
@@ -729,6 +800,9 @@
   const SHARE_TEXTS = {
     bg: { label: 'Сподели справката', share: 'Сподели', copy: 'Копирай линка', copied: 'Линкът е копиран', text: 'Провери тази кола във VINTRAX' },
     en: { label: 'Share this check', share: 'Share', copy: 'Copy link', copied: 'Link copied', text: 'Check this car on VINTRAX' },
+    it: { label: 'Condividi questa verifica', share: 'Condividi', copy: 'Copia link', copied: 'Link copiato', text: 'Verifica questa auto su VINTRAX' },
+    de: { label: 'Diese Abfrage teilen', share: 'Teilen', copy: 'Link kopieren', copied: 'Link kopiert', text: 'Dieses Auto auf VINTRAX prüfen' },
+    nl: { label: 'Deel deze check', share: 'Delen', copy: 'Link kopiëren', copied: 'Link gekopieerd', text: 'Check deze auto op VINTRAX' },
   };
   const SHARE_CSS = [
     '.vx-share{margin-top:10px;display:flex;flex-wrap:wrap;align-items:center;gap:8px}',
@@ -740,7 +814,7 @@
     '@media print{.vx-share{display:none}}',
   ].join('\n');
   let shareStyled = false;
-  function shareUrl(lang, vin) { return location.origin + (lang === 'en' ? '/en/' : '/') + '?vin=' + encodeURIComponent(vin); }
+  function shareUrl(lang, vin) { return location.origin + homePath(lang) + '?vin=' + encodeURIComponent(vin); }
   function shareRow(lang, vin) {
     if (!shareStyled) { const st = document.createElement('style'); st.textContent = SHARE_CSS; document.head.appendChild(st); shareStyled = true; }
     const T = SHARE_TEXTS[lang];
@@ -803,7 +877,7 @@
     '.vx-nd__advice{margin-top:14px;padding:14px 16px;border-radius:12px;background:#F8FAFC;border:1px solid #E2E8F0}',
     '.vx-nd__advice .vx-gtp__actions{margin-top:12px}',
   ].join('\n');
-  const ND_PLATE_PATH = { bg: '/proverka-registracionen-nomer/', en: '/en/plate-check/' };
+  const ND_PLATE_PATH = { bg: '/proverka-registracionen-nomer/', en: '/en/plate-check/', it: '/it/controllo-targa/', de: '/de/kennzeichen-abfrage/', nl: '/nl/kentekencheck/' };
   const ND_TEXTS = {
     bg: {
       title: 'Няма записи от прегледи в България',
@@ -839,6 +913,57 @@
         ['OTHER', 'Other', 'Ask for documents with dates and kilometres: inspection reports, service invoices or a service history printout from an official dealer of the brand.'],
       ],
     },
+    it: {
+      title: 'Nessuna revisione registrata in Bulgaria',
+      source: 'Dove cercare ancora i chilometri',
+      intro: "Di solito significa che l'auto è stata importata da poco e non ha ancora fatto una revisione in Bulgaria. La sua storia può trovarsi nel paese da cui proviene.",
+      question: "Da quale paese è stata importata l'auto?",
+      note: "I link esterni portano a fonti ufficiali di quel paese. VINTRAX non invia loro alcun dato sull'auto.",
+      countries: [
+        ['DE', 'Germania', "In Germania non esiste un registro pubblico gratuito dei chilometri. Chiedi al venditore i rapporti delle revisioni (TÜV, DEKRA, ecc.), che riportano i chilometri, e lo storico dei tagliandi. Confronta date e chilometri con l'annuncio."],
+        ['IT', 'Italia', "Se conosci la targa italiana (dai documenti o dalle foto dell'annuncio), qui puoi verificare le revisioni dal 1° giugno 2018 con i chilometri registrati.", 'plate', 'Verifica la targa italiana'],
+        ['FR', 'Francia', 'Chiedi al venditore un rapporto HistoVec. È gratuito, lo crea il proprietario e lo condivide tramite link. Elenca le revisioni tecniche e lo storico dei chilometri.', 'https://histovec.interieur.gouv.fr/', 'Vai a HistoVec'],
+        ['BE', 'Belgio', "In Belgio il venditore deve consegnare all'acquirente il Car-Pass, un documento con lo storico dei chilometri. Chiedilo prima di partire per vedere l'auto.", 'https://www.car-pass.be/en', "Cos'è il Car-Pass"],
+        ['NL', 'Paesi Bassi', 'Se conosci la targa olandese, verificala qui: dati ufficiali RDW, compreso un giudizio sulla coerenza dei chilometri.', 'plate', 'Verifica la targa olandese'],
+        ['GB', 'Regno Unito', 'Verifica gratis lo storico dei test MOT su GOV.UK con la targa britannica. Mostra i chilometri a ogni test.', 'https://www.gov.uk/check-mot-history', 'Vai allo storico MOT'],
+        ['US', 'USA', "Per le auto dagli USA, verifica gratis su NICB VINCheck se l'auto è stata segnalata come rubata o dichiarata perdita totale da un assicuratore (fino a 5 verifiche al giorno).", 'https://www.nicb.org/vincheck', 'Vai a NICB VINCheck'],
+        ['OTHER', 'Altro', 'Chiedi documenti con date e chilometri: rapporti di revisione, fatture dei tagliandi o una stampa dello storico di manutenzione da un concessionario ufficiale del marchio.'],
+      ],
+    },
+    de: {
+      title: 'Keine bulgarischen Prüfeinträge',
+      source: 'Wo Sie den Kilometerstand noch finden',
+      intro: 'Meist heißt das, dass das Auto erst kürzlich importiert wurde und in Bulgarien noch keine Prüfung hatte. Seine Historie kann im Herkunftsland liegen.',
+      question: 'Aus welchem Land wurde das Auto importiert?',
+      note: 'Externe Links führen zu offiziellen Quellen im jeweiligen Land. VINTRAX sendet ihnen keine Daten zum Auto.',
+      countries: [
+        ['DE', 'Deutschland', 'In Deutschland gibt es kein kostenloses öffentliches Kilometerregister. Fragen Sie den Verkäufer nach den Prüfberichten (TÜV, DEKRA usw.), in denen der Kilometerstand steht, und nach dem Serviceheft. Vergleichen Sie Daten und Kilometer mit dem Inserat.'],
+        ['IT', 'Italien', 'Wenn Sie das italienische Kennzeichen kennen (aus den Papieren oder den Fotos im Inserat), prüfen Sie hier die Prüfungen seit dem 1. Juni 2018 mit den erfassten Kilometerständen.', 'plate', 'Italienisches Kennzeichen prüfen'],
+        ['FR', 'Frankreich', 'Bitten Sie den Verkäufer um einen HistoVec-Bericht. Er ist kostenlos, der Halter erstellt ihn und teilt ihn per Link. Er listet die technischen Prüfungen und die Kilometerhistorie.', 'https://histovec.interieur.gouv.fr/', 'Zu HistoVec'],
+        ['BE', 'Belgien', 'In Belgien muss der Verkäufer dem Käufer einen Car-Pass übergeben, ein Dokument mit der Kilometerhistorie. Fragen Sie danach, bevor Sie zur Besichtigung fahren.', 'https://www.car-pass.be/en', 'Was ist der Car-Pass'],
+        ['NL', 'Niederlande', 'Wenn Sie das niederländische Kennzeichen kennen, prüfen Sie es hier: offizielle RDW-Daten, einschließlich einer Bewertung, ob der Kilometerstand logisch ist.', 'plate', 'Niederländisches Kennzeichen prüfen'],
+        ['GB', 'Vereinigtes Königreich', 'Prüfen Sie die MOT-Historie kostenlos auf GOV.UK mit dem britischen Kennzeichen. Sie zeigt den Kilometerstand bei jeder Prüfung.', 'https://www.gov.uk/check-mot-history', 'Zur MOT-Historie'],
+        ['US', 'USA', 'Bei Autos aus den USA prüfen Sie kostenlos bei NICB VINCheck, ob das Auto als gestohlen gemeldet oder von einer Versicherung als Totalschaden eingestuft wurde (bis zu 5 Abfragen pro Tag).', 'https://www.nicb.org/vincheck', 'Zu NICB VINCheck'],
+        ['OTHER', 'Anderes Land', 'Fragen Sie nach Unterlagen mit Daten und Kilometerständen: Prüfberichte, Werkstattrechnungen oder ein Ausdruck der Servicehistorie von einem Vertragshändler der Marke.'],
+      ],
+    },
+    nl: {
+      title: 'Geen Bulgaarse keuringsgegevens',
+      source: 'Waar je de kilometerstand nog kunt vinden',
+      intro: 'Meestal betekent dit dat de auto pas kort geleden is geïmporteerd en nog niet in Bulgarije is gekeurd. De historie kan in het land van herkomst liggen.',
+      question: 'Uit welk land is de auto geïmporteerd?',
+      note: 'Externe links gaan naar officiële bronnen in dat land. VINTRAX stuurt ze geen gegevens over de auto.',
+      countries: [
+        ['DE', 'Duitsland', 'Duitsland heeft geen gratis openbaar kilometerregister. Vraag de verkoper om de keuringsrapporten (TÜV, DEKRA enz.), waarin de kilometerstand staat, en de onderhoudshistorie. Vergelijk de data en kilometers met de advertentie.'],
+        ['IT', 'Italië', "Als je het Italiaanse kenteken kent (uit de papieren of de foto's in de advertentie), controleer hier de keuringen sinds 1 juni 2018 met de geregistreerde kilometerstanden.", 'plate', 'Italiaans kenteken controleren'],
+        ['FR', 'Frankrijk', 'Vraag de verkoper om een HistoVec-rapport. Het is gratis, de eigenaar maakt het aan en deelt het via een link. Het toont de technische keuringen en de kilometerhistorie.', 'https://histovec.interieur.gouv.fr/', 'Naar HistoVec'],
+        ['BE', 'België', 'In België moet de verkoper de koper een Car-Pass geven, een document met de kilometerhistorie. Vraag erom voordat je de auto gaat bekijken.', 'https://www.car-pass.be/nl', 'Wat is Car-Pass'],
+        ['NL', 'Nederland', 'Als je het Nederlandse kenteken kent, controleer het hier: officiële RDW-gegevens, inclusief een oordeel of de kilometerstand logisch is.', 'plate', 'Nederlands kenteken controleren'],
+        ['GB', 'Verenigd Koninkrijk', 'Bekijk gratis de MOT-historie op GOV.UK met het Britse kenteken. Die toont de kilometerstand bij elke keuring.', 'https://www.gov.uk/check-mot-history', 'Naar de MOT-historie'],
+        ['US', 'VS', "Voor auto's uit de VS controleer je gratis op NICB VINCheck of de auto als gestolen is gemeld of door een verzekeraar total loss is verklaard (tot 5 checks per dag).", 'https://www.nicb.org/vincheck', 'Naar NICB VINCheck'],
+        ['OTHER', 'Ander land', 'Vraag om documenten met data en kilometers: keuringsrapporten, onderhoudsfacturen of een uitdraai van de onderhoudshistorie van een officiële dealer van het merk.'],
+      ],
+    },
   };
   const nd = { vin: null, country: null, card: null, lang: null };
   let ndStyled = false;
@@ -848,7 +973,7 @@
     if (!h || h.error || h.found !== false) return null;
     const report = currentReport();
     if (!report) return null;
-    const heading = [...report.querySelectorAll('h2')].find((x) => /История на прегледите|inspection history/i.test(x.textContent || ''));
+    const heading = [...report.querySelectorAll('h2')].find((x) => /История на прегледите|inspection history|Storico delle revisioni|Prüfhistorie|Keuringshistorie/i.test(x.textContent || ''));
     if (!heading) return null;
     const note = heading.nextElementSibling;
     return note && note.tagName === 'DIV' ? note : heading;
@@ -979,6 +1104,57 @@
         invalid_email: 'Check the email address.', consent_required: 'Tick the consent box to continue.',
         too_many: 'Too many requests. Try again later.', no_dates: 'There are no upcoming dates to remind you of.',
         too_fast: 'Try again in a second.', default: 'The request could not be sent. Try again shortly.',
+      },
+    },
+    it: {
+      title: 'Promemoria prima della scadenza',
+      intro: 'Ti scriveremo (in inglese) 14 e 3 giorni prima di queste date:',
+      go: 'RC auto (GO)', gtp: 'Revisione tecnica', vignette: 'Vignetta', until: 'fino al',
+      gtpHint: 'Verifica la revisione tecnica qui sopra per aggiungere anche la sua data.',
+      email: 'Email',
+      consent: 'Accetto che VINTRAX conservi la mia email, la targa e queste date per inviare i promemoria. Posso interromperli da qualsiasi email. ',
+      privacy: 'Privacy', privacyHref: '/it/privacy/',
+      submit: 'Avvisami', sending: 'Invio…',
+      sent: (email) => `Abbiamo inviato un'email di conferma a ${email}. I promemoria partono quando clicchi il link al suo interno. Controlla anche la cartella Spam.`,
+      again: "Usa un'altra email",
+      errors: {
+        invalid_email: "Controlla l'indirizzo email.", consent_required: 'Spunta la casella del consenso per continuare.',
+        too_many: 'Troppe richieste. Riprova più tardi.', no_dates: 'Non ci sono date imminenti per cui avvisarti.',
+        too_fast: 'Riprova tra un secondo.', default: 'Impossibile inviare la richiesta. Riprova tra poco.',
+      },
+    },
+    de: {
+      title: 'Erinnerung vor dem Ablauf',
+      intro: 'Wir schreiben Ihnen (auf Englisch) 14 und 3 Tage vor diesen Daten:',
+      go: 'Kfz-Haftpflicht (GO)', gtp: 'Technische Prüfung', vignette: 'Vignette', until: 'bis',
+      gtpHint: 'Fragen Sie oben die technische Prüfung ab, um auch deren Datum hinzuzufügen.',
+      email: 'E-Mail',
+      consent: 'Ich bin einverstanden, dass VINTRAX meine E-Mail-Adresse, das Kennzeichen und diese Daten speichert, um die Erinnerungen zu senden. Ich kann sie aus jeder E-Mail heraus beenden. ',
+      privacy: 'Datenschutz', privacyHref: '/de/datenschutz/',
+      submit: 'Erinnern', sending: 'Wird gesendet…',
+      sent: (email) => `Wir haben eine Bestätigungs-E-Mail an ${email} gesendet. Die Erinnerungen starten, sobald Sie auf den Link darin klicken. Sehen Sie auch im Spam-Ordner nach.`,
+      again: 'Andere E-Mail-Adresse verwenden',
+      errors: {
+        invalid_email: 'Prüfen Sie die E-Mail-Adresse.', consent_required: 'Setzen Sie das Häkchen bei der Einwilligung, um fortzufahren.',
+        too_many: 'Zu viele Anfragen. Versuchen Sie es später erneut.', no_dates: 'Es gibt keine bevorstehenden Daten für eine Erinnerung.',
+        too_fast: 'Versuchen Sie es in einer Sekunde erneut.', default: 'Die Anfrage konnte nicht gesendet werden. Versuchen Sie es gleich noch einmal.',
+      },
+    },
+    nl: {
+      title: 'Herinnering voordat het verloopt',
+      intro: 'We mailen je (in het Engels) 14 en 3 dagen voor deze data:',
+      go: 'WA-verzekering (GO)', gtp: 'Technische keuring', vignette: 'Vignet', until: 'tot',
+      gtpHint: 'Controleer hierboven de technische keuring om ook die datum toe te voegen.',
+      email: 'E-mail',
+      consent: 'Ik ga ermee akkoord dat VINTRAX mijn e-mailadres, het kenteken en deze data bewaart om de herinneringen te sturen. Ik kan ze vanuit elke e-mail stoppen. ',
+      privacy: 'Privacy', privacyHref: '/nl/privacy/',
+      submit: 'Herinner me', sending: 'Bezig met versturen…',
+      sent: (email) => `We hebben een bevestigingsmail gestuurd naar ${email}. De herinneringen starten zodra je op de link erin klikt. Kijk ook in je spammap.`,
+      again: 'Ander e-mailadres gebruiken',
+      errors: {
+        invalid_email: 'Controleer het e-mailadres.', consent_required: 'Vink het toestemmingsvakje aan om verder te gaan.',
+        too_many: 'Te veel aanvragen. Probeer het later opnieuw.', no_dates: 'Er zijn geen komende data om je aan te herinneren.',
+        too_fast: 'Probeer het over een seconde opnieuw.', default: 'De aanvraag kon niet worden verstuurd. Probeer het zo opnieuw.',
       },
     },
   };
@@ -1143,7 +1319,7 @@
       try {
         const res = await origFetch('/api/remind.php', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, cache: 'no-store',
-          body: JSON.stringify({ email, plate: rem.plate, dates, lang, consent: true, website: website || '', elapsed: Date.now() - rem.shownAt }),
+          body: JSON.stringify({ email, plate: rem.plate, dates, lang: mailLang(lang), consent: true, website: website || '', elapsed: Date.now() - rem.shownAt }),
         });
         const data = await res.json().catch(() => null);
         if (res.ok && data && data.ok) {
@@ -1171,17 +1347,43 @@
     setTimeout(() => { origFetch('/api/health.php', { cache: 'no-store', credentials: 'same-origin' }).catch(() => {}); }, 5000);
   }
 
+  // ---------- 8. (2026-12-27) link to the statistics page in the footer ----------
+  // Added next to "За сайта" / "About" once React has taken over the footer (adding it earlier would
+  // not match the page React expects). The statistics pages are plain HTML and already have it.
+  function statsLink() {
+    try {
+      const lang = curLang();
+      const href = lang === 'bg' ? '/statistika/' : '/en/statistics/';
+      if (document.querySelector('footer a[href="' + href + '"]')) return;
+      const ABOUT = { bg: '/za-saita/', en: '/en/about/', it: '/it/chi-siamo/', de: '/de/ueber-uns/', nl: '/nl/over-ons/' };
+      const LABEL = { bg: 'Статистика', en: 'Statistics', it: 'Statistiche (EN)', de: 'Statistik (EN)', nl: 'Statistieken (EN)' };
+      const about = document.querySelector('footer a[href="' + ABOUT[lang] + '"]');
+      if (!about) return;
+      const root = document.getElementById('root');
+      const prerendered = root && root.getAttribute('data-prerendered') === 'true';
+      if (prerendered && !Object.keys(about).some((key) => key.startsWith('__reactProps'))) return;
+      const link = document.createElement('a');
+      link.className = about.className;
+      link.href = href;
+      link.textContent = LABEL[lang];
+      if (lang !== 'bg' && lang !== 'en') link.hreflang = 'en';
+      about.insertAdjacentElement('afterend', link);
+    } catch (e) { /* never break the page */ }
+  }
+
   // Keep the box next to the report as the app re-renders, and remove it when the report goes away.
   const start = () => {
     let queued = false;
     new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); remPlace(); }, 300);
+      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); remPlace(); statsLink(); }, 300);
     }).observe(document.body, { childList: true, subtree: true });
     openPendingVin();
     prefillPlateCountry();
     healthPing();
+    statsLink();
+    [1500, 4000, 8000].forEach((ms) => setTimeout(statsLink, ms));
   };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
 })();
