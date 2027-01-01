@@ -27,6 +27,19 @@
       ГТП and vignette end dates (/api/remind.php, confirmed by email; reminder_signup in
       Analytics with which dates only, never the email or plate).
    8. (2026-12-27) A "Статистика" / "Statistics" link in the footer, to /statistika/.
+   2026-12-31 (v17): module 1 became an "at a glance" board (mileage verdict, liability insurance,
+   technical inspection, vehicle; each tile jumps to its part of the report), plus
+   9. checked cars to compare and reopen (in memory, or in this browser if the visitor asks),
+   10. a bar with the answer and the main actions once the visitor scrolls into the report,
+   11. pasting a whole line keeps only the VIN; Cyrillic look-alike letters become Latin,
+   12. under a Dutch plate result: where the full odometer readings are (RDW vehicle report),
+   13. more Analytics events (consent only, no VIN or plate): report_section_view, source_timing,
+       section_expand, language_switch, vin_input_invalid, listing_compare_submit, report_print,
+       scroll_depth, page_not_found, js_error, plus report_tile_click, report_dock, garage_*,
+       vin_paste_cleaned and rdw_tip_click from modules 1 and 9-12.
+   v18: on phones the compare list wraps each fact as one line; when the WMI register lists several
+   brands for one code, the car name shows the one matching the manufacturer. v19: long car names in
+   the compare list wrap to two lines so the "on screen" tag stays whole.
    It watches the site's own requests to /api/*.php and reads their answers;
    it never changes them. */
 (() => {
@@ -79,32 +92,95 @@
     } catch (e) { /* analytics must never break the page */ }
   }
 
-  // ---------- summary box ----------
+  // ---------- 1. (2026-12-31) "At a glance" board above the VIN report ----------
+  // Answer first: four tiles with the mileage verdict, Bulgarian liability insurance, the technical
+  // inspection (per the last record) and the vehicle. Each tile jumps to its part of the report.
+  // Under it: the share row and, after two or more checks, the list of checked cars (module 9).
   const TEXTS = {
-    bg: { title: 'Бързо обобщение', mileage: 'Последен записан пробег', inspection: 'преглед', year: 'Година на производство',
-      yearNote: 'по VIN', none: 'няма записи от прегледи', unknown: 'не е разпозната', loading: 'проверява се…', km: 'км' },
-    en: { title: 'Quick summary', mileage: 'Latest recorded mileage', inspection: 'inspection', year: 'Year of manufacture',
-      yearNote: 'from the VIN', none: 'no inspection records', unknown: 'not recognised', loading: 'checking…', km: 'km' },
-    it: { title: 'Riepilogo rapido', mileage: 'Ultimo chilometraggio registrato', inspection: 'revisione', year: 'Anno di produzione',
-      yearNote: 'dal VIN', none: 'nessuna revisione registrata', unknown: 'non riconosciuto', loading: 'verifica in corso…', km: 'km' },
-    de: { title: 'Kurzübersicht', mileage: 'Zuletzt erfasster Kilometerstand', inspection: 'Prüfung', year: 'Baujahr',
-      yearNote: 'laut FIN', none: 'keine Prüfeinträge', unknown: 'nicht erkannt', loading: 'wird geprüft…', km: 'km' },
-    nl: { title: 'Kort overzicht', mileage: 'Laatst geregistreerde kilometerstand', inspection: 'keuring', year: 'Bouwjaar',
-      yearNote: 'volgens het VIN', none: 'geen keuringsgegevens', unknown: 'niet herkend', loading: 'bezig met controleren…', km: 'km' },
+    bg: {
+      title: 'Накратко', mileage: 'Пробег', insurance: 'Гражданска отговорност', inspection: 'Технически преглед', vehicle: 'Автомобил',
+      loading: 'проверява се…', km: 'км', inspectionOn: 'преглед', details: 'подробно',
+      v_clean: 'Няма спад в записите', v_rolled_back: 'Спад в показанията', v_suspicious: 'Съмнителни записи',
+      v_insufficient: 'Само един запис', v_none: 'Няма записи в България', v_error: 'Проверката не успя',
+      ins_active: 'Валидна', ins_until: 'до', ins_none: 'Не е открита валидна', ins_error: 'Проверката не успя',
+      tech_valid: 'Валиден', tech_expired: 'Срокът е минал', tech_none: 'Няма данни', tech_note: 'по записа:',
+      veh_unknown: 'Не е разпознат', yearNote: 'по VIN',
+    },
+    en: {
+      title: 'At a glance', mileage: 'Mileage', insurance: 'BG liability insurance', inspection: 'Technical inspection', vehicle: 'Vehicle',
+      loading: 'checking…', km: 'km', inspectionOn: 'inspection', details: 'details',
+      v_clean: 'No drop in the records', v_rolled_back: 'Reading went down', v_suspicious: 'Questionable records',
+      v_insufficient: 'Only one record', v_none: 'No Bulgarian records', v_error: 'Check failed',
+      ins_active: 'Valid', ins_until: 'until', ins_none: 'No valid policy found', ins_error: 'Check failed',
+      tech_valid: 'Valid', tech_expired: 'Overdue', tech_none: 'No data', tech_note: 'per record:',
+      veh_unknown: 'Not recognised', yearNote: 'from the VIN',
+    },
+    it: {
+      title: 'In breve', mileage: 'Chilometraggio', insurance: 'RC auto (Bulgaria)', inspection: 'Revisione tecnica', vehicle: 'Veicolo',
+      loading: 'verifica in corso…', km: 'km', inspectionOn: 'revisione', details: 'dettagli',
+      v_clean: 'Nessun calo nei dati', v_rolled_back: 'La lettura è scesa', v_suspicious: 'Dati dubbi',
+      v_insufficient: 'Un solo dato', v_none: 'Nessun dato in Bulgaria', v_error: 'Verifica non riuscita',
+      ins_active: 'Valida', ins_until: 'fino al', ins_none: 'Nessuna polizza valida', ins_error: 'Verifica non riuscita',
+      tech_valid: 'Valida', tech_expired: 'Scaduta', tech_none: 'Nessun dato', tech_note: 'secondo il registro:',
+      veh_unknown: 'Non riconosciuto', yearNote: 'dal VIN',
+    },
+    de: {
+      title: 'Auf einen Blick', mileage: 'Kilometerstand', insurance: 'Kfz-Haftpflicht (BG)', inspection: 'Technische Prüfung', vehicle: 'Fahrzeug',
+      loading: 'wird geprüft…', km: 'km', inspectionOn: 'Prüfung', details: 'Details',
+      v_clean: 'Kein Rückgang in den Einträgen', v_rolled_back: 'Stand ist gesunken', v_suspicious: 'Fragwürdige Einträge',
+      v_insufficient: 'Nur ein Eintrag', v_none: 'Keine bulgarischen Einträge', v_error: 'Abfrage fehlgeschlagen',
+      ins_active: 'Gültig', ins_until: 'bis', ins_none: 'Keine gültige Police gefunden', ins_error: 'Abfrage fehlgeschlagen',
+      tech_valid: 'Gültig', tech_expired: 'Abgelaufen', tech_none: 'Keine Daten', tech_note: 'laut Eintrag:',
+      veh_unknown: 'Nicht erkannt', yearNote: 'laut FIN',
+    },
+    nl: {
+      title: 'In het kort', mileage: 'Kilometerstand', insurance: 'WA-verzekering (BG)', inspection: 'Technische keuring', vehicle: 'Voertuig',
+      loading: 'bezig met controleren…', km: 'km', inspectionOn: 'keuring', details: 'details',
+      v_clean: 'Geen daling in de gegevens', v_rolled_back: 'Stand is gedaald', v_suspicious: 'Twijfelachtige gegevens',
+      v_insufficient: 'Slechts één registratie', v_none: 'Geen Bulgaarse gegevens', v_error: 'Check mislukt',
+      ins_active: 'Geldig', ins_until: 'tot', ins_none: 'Geen geldige polis gevonden', ins_error: 'Check mislukt',
+      tech_valid: 'Geldig', tech_expired: 'Verlopen', tech_none: 'Geen gegevens', tech_note: 'volgens registratie:',
+      veh_unknown: 'Niet herkend', yearNote: 'volgens het VIN',
+    },
   };
 
   const CSS = [
-    '.vx-sum{margin:0 auto;max-width:1180px;padding:0 24px;box-sizing:border-box}',
-    '.vx-sum__card{margin-top:24px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;border:1px solid #E2E8F0;border-radius:16px;background:#FFFFFF;box-shadow:0 1px 2px rgba(2,6,23,.06);overflow:hidden;font-family:var(--font-body,Inter,system-ui,sans-serif)}',
-    '.vx-sum__head{grid-column:1/-1;padding:12px 20px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;font-family:var(--font-mono,monospace);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0047FF}',
-    '.vx-sum__item{padding:18px 20px;min-width:0}',
-    '.vx-sum__item + .vx-sum__item{border-left:1px solid #E2E8F0}',
-    '.vx-sum__label{margin:0;font-size:13px;color:#64748B}',
-    '.vx-sum__value{margin:6px 0 0;font-family:var(--font-heading,sans-serif);font-size:26px;font-weight:800;line-height:1.15;color:#0F172A}',
-    '.vx-sum__value--muted{font-family:var(--font-body,Inter,system-ui,sans-serif);font-size:16px;font-weight:600;color:#64748B}',
-    '.vx-sum__note{margin:4px 0 0;font-size:13px;color:#475569}',
-    '@media (max-width:639px){.vx-sum{padding:0 16px}.vx-sum__card{grid-template-columns:1fr}.vx-sum__item + .vx-sum__item{border-left:0;border-top:1px solid #E2E8F0}.vx-sum__value{font-size:22px}}',
-    '@media print{.vx-sum__card{box-shadow:none}}',
+    '.vx-sum{margin:0 auto;max-width:64rem;padding:0 16px;box-sizing:border-box;font-family:var(--font-body,Inter,system-ui,sans-serif)}',
+    '@media (min-width:640px){.vx-sum{padding:0 24px}}',
+    '.vx-sum__card{margin-top:24px;border:1px solid #E2E8F0;border-radius:16px;background:#FFFFFF;box-shadow:0 1px 2px rgba(2,6,23,.06);overflow:hidden}',
+    '.vx-sum__head{margin:0;padding:12px 20px;border-bottom:1px solid #E2E8F0;background:#F8FAFC;font-family:var(--font-mono,monospace);font-size:12px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:#0047FF}',
+    '.vx-sum__grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}',
+    '.vx-sum__item{position:relative;display:block;padding:16px 18px 16px 22px;min-width:0;color:inherit;text-decoration:none;border-left:1px solid #E2E8F0;transition:background .15s}',
+    '.vx-sum__item:first-child{border-left:0}',
+    '.vx-sum__item:hover{background:#F8FAFC}',
+    '.vx-sum__item:focus-visible{outline:3px solid #93B4FF;outline-offset:-3px}',
+    '.vx-sum__item::before{content:"";position:absolute;left:0;top:14px;bottom:14px;width:4px;border-radius:0 4px 4px 0;background:#CBD5E1}',
+    '.vx-tone--good::before{background:#059669}.vx-tone--info::before{background:#0047FF}.vx-tone--warn::before{background:#D97706}.vx-tone--bad::before{background:#DC2626}',
+    '.vx-sum__label{margin:0;font-size:12px;font-weight:600;letter-spacing:.02em;color:#64748B}',
+    '.vx-sum__value{margin:6px 0 0;font-family:var(--font-heading,sans-serif);font-size:22px;font-weight:800;line-height:1.15;color:#0F172A;overflow-wrap:anywhere}',
+    '.vx-sum__value--text{font-size:17px;line-height:1.25}',
+    '.vx-tone--good .vx-sum__value--text{color:#047857}.vx-tone--warn .vx-sum__value--text{color:#B45309}.vx-tone--bad .vx-sum__value--text{color:#B91C1C}',
+    '.vx-tone--loading .vx-sum__value,.vx-tone--muted .vx-sum__value{font-family:var(--font-body,Inter,system-ui,sans-serif);font-size:15px;font-weight:600;color:#64748B}',
+    '.vx-sum__chip{display:inline-flex;align-items:center;gap:6px;margin:8px 0 0;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:700;line-height:1.3;background:#EEF2FF;color:#1D4ED8}',
+    '.vx-tone--good .vx-sum__chip{background:#ECFDF5;color:#047857}.vx-tone--warn .vx-sum__chip{background:#FFFBEB;color:#B45309}.vx-tone--bad .vx-sum__chip{background:#FEF2F2;color:#B91C1C}.vx-tone--muted .vx-sum__chip{background:#F1F5F9;color:#475569}',
+    '.vx-sum__note{margin:6px 0 0;font-size:12.5px;line-height:1.4;color:#475569;overflow-wrap:anywhere}',
+    '.vx-sum__more{display:inline-block;margin-top:8px;font-size:12px;font-weight:600;color:#0047FF}',
+    '.vx-sum__item:hover .vx-sum__more{text-decoration:underline}',
+    '.vx-sum__spin{display:inline-block;width:12px;height:12px;margin-right:6px;vertical-align:-1px;border:2px solid #CBD5E1;border-top-color:#0047FF;border-radius:50%;animation:vx-spin .8s linear infinite}',
+    '@keyframes vx-spin{to{transform:rotate(360deg)}}',
+    '@media (prefers-reduced-motion:reduce){.vx-sum__spin{animation:none}}',
+    '@media (max-width:899px){.vx-sum__grid{grid-template-columns:repeat(2,minmax(0,1fr))}.vx-sum__item:nth-child(odd){border-left:0}.vx-sum__item:nth-child(n+3){border-top:1px solid #E2E8F0}}',
+    '@media (max-width:420px){.vx-sum__item{padding:13px 12px 13px 16px}.vx-sum__value{font-size:19px}.vx-sum__value--text{font-size:15px}.vx-sum__more{display:none}}',
+    '@media print{.vx-sum__card{box-shadow:none}.vx-sum__more{display:none}}',
+    // Report polish: room under the sticky header for jumps, compact vehicle facts and table on phones.
+    '[id^="report-"]{scroll-margin-top:88px}',
+    '[id^="report-"]:focus{outline:none}',
+    '@media (max-width:639px){#report-vehicle .grid{grid-template-columns:repeat(2,minmax(0,1fr))}#report-vehicle .grid > div{padding:10px 12px}}',
+    '#report-history td span.block{display:inline}#report-history td span.block + span{margin-left:4px}',
+    '#report-history td{white-space:nowrap}',
+    // Recall card without enough decoded data: information, not a warning.
+    '#report-recalls.vx-neutral > section{border-color:#E2E8F0;background:#F8FAFC}',
+    '#report-recalls.vx-neutral > section .bg-amber-100{background:#E2E8F0;color:#475569}',
   ].join('\n');
   let styleAdded = false;
   function addStyle() {
@@ -115,13 +191,15 @@
     styleAdded = true;
   }
 
-  const state = { vin: null, history: undefined, vehicle: undefined };
+  const state = { vin: null, history: undefined, vehicle: undefined, insurance: undefined };
   let box = null;
 
-  const fmtKm = (n, lang, T) => new Intl.NumberFormat(LOCALES[lang] || 'bg-BG').format(n).replace(/ | /g, ' ') + ' ' + T.km;
+  const fmtKm = (n, lang, T) => new Intl.NumberFormat(LOCALES[lang] || 'bg-BG').format(n).replace(/ | /g, ' ') + ' ' + T.km;
   function fmtDate(iso) {
     const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
-    return m ? `${m[3]}.${m[2]}.${m[1]}` : '';
+    if (m) return `${m[3]}.${m[2]}.${m[1]}`;
+    const d = /(\d{1,2})[./](\d{1,2})[./](\d{4})/.exec(String(iso || ''));
+    return d ? `${d[1].padStart(2, '0')}.${d[2].padStart(2, '0')}.${d[3]}` : '';
   }
 
   function el(tag, cls, text) {
@@ -138,30 +216,94 @@
     return null;
   }
 
-  function mileageValue(lang, T) {
+  // "VOLKSWAGEN" reads better as "Volkswagen"; short brands (BMW, VW, MG) stay as they are.
+  const niceName = (s) => String(s || '').trim().replace(/\b([A-ZÄÖÜ])([A-ZÄÖÜ]{3,})\b/g, (m, a, b) => a + b.toLowerCase());
+
+  // Every tile: [tone, value, chip, note]; tone is good, info, warn, bad, muted or loading.
+  function mileageTile(lang, T) {
     const h = state.history;
-    if (h === undefined) return { value: T.loading, muted: true };
-    if (!h || h.error || h.found === false || !Array.isArray(h.inspections) || !h.inspections.length) return { value: T.none, muted: true };
-    const km = Number.isFinite(h.lastMileage) ? h.lastMileage : h.inspections[0].kmCovered;
-    if (!Number.isFinite(km)) return { value: T.none, muted: true };
+    if (h === undefined) return ['loading', T.loading, '', ''];
+    if (!h || h.error) return ['muted', T.v_error, '', ''];
+    if (h.found === false || !Array.isArray(h.inspections) || !h.inspections.length) return ['muted', T.v_none, '', ''];
+    const km = Number.isFinite(h.lastMileage) ? h.lastMileage : h.inspections[0] && h.inspections[0].kmCovered;
     const latest = h.inspections.find((i) => i && i.kmCovered === km && i.date) || h.inspections.find((i) => i && i.date);
     const date = latest ? (latest.dateLabel || fmtDate(latest.date)) : '';
-    return { value: fmtKm(km, lang, T), note: date ? `${T.inspection} ${date}` : '' };
+    const verdict = {
+      clean: ['info', T.v_clean], rolled_back: ['bad', T.v_rolled_back], suspicious: ['warn', T.v_suspicious], insufficient_data: ['muted', T.v_insufficient],
+    }[h.verdict] || ['muted', ''];
+    const note = date ? `${T.inspectionOn} ${date}` : '';
+    return Number.isFinite(km) ? [verdict[0], fmtKm(km, lang, T), verdict[1], note] : [verdict[0], verdict[1] || T.v_none, '', note];
   }
-  function yearValue(T) {
+  function insuranceTile(T) {
+    const i = state.insurance;
+    if (i === undefined) return ['loading', T.loading, '', ''];
+    if (!i || i.error) return ['muted', T.ins_error, '', ''];
+    if (i.active === true) {
+      const until = fmtDate(i.validTo);
+      return ['good', T.ins_active, '', [until ? `${T.ins_until} ${until}` : '', niceName(i.insurer)].filter(Boolean).join(' · ')];
+    }
+    return ['warn', T.ins_none, '', ''];
+  }
+  function inspectionTile(T) {
+    const h = state.history;
+    if (h === undefined) return ['loading', T.loading, '', ''];
+    if (!h || h.error || h.found === false || typeof h.techInspValid !== 'boolean') return ['muted', T.tech_none, '', ''];
+    const note = h.nextInspectionLabel ? `${T.tech_note} ${h.nextInspectionLabel}` : '';
+    return h.techInspValid ? ['good', T.tech_valid, '', note] : ['warn', T.tech_expired, '', note];
+  }
+  function vehicleName(v) {
+    if (!v || v.error) return '';
+    if (v.found && v.make) return niceName(`${v.make} ${v.model || ''}`);
+    if (v.patternMake) return niceName(`${v.patternMake} ${v.patternModel || ''}`);
+    return niceName(oneMake(v.wmi));
+  }
+  // The WMI register can list several brands for one code ("EAGLE, RENAULT"): show the one that
+  // matches the manufacturer name, otherwise the last one.
+  function oneMake(w) {
+    const parts = String((w && w.make) || '').split(',').map((x) => x.trim()).filter(Boolean);
+    if (parts.length < 2) return parts[0] || '';
+    const m = String((w && w.manufacturer) || '').toUpperCase();
+    return parts.find((x) => m.includes(x.toUpperCase())) || parts[parts.length - 1];
+  }
+  const vehicleYear = (v) => (v && !v.error ? String(v.modelYear || v.patternModelYear || '') : '');
+  function vehicleTile(T) {
     const v = state.vehicle;
-    if (v === undefined) return { value: T.loading, muted: true };
-    // modelYear: full decoder; patternModelYear: read from the model code inside a European VIN.
-    const y = v && !v.error ? String(v.modelYear || v.patternModelYear || '') : '';
-    return y ? { value: y, note: T.yearNote } : { value: T.unknown, muted: true };
+    if (v === undefined) return ['loading', T.loading, '', ''];
+    const name = vehicleName(v);
+    const year = vehicleYear(v);
+    if (!name) return ['muted', T.veh_unknown, '', year ? `${year} · ${T.yearNote}` : ''];
+    return ['info', name, '', year ? `${year} · ${T.yearNote}` : ''];
   }
 
-  function item(label, data) {
-    const wrap = el('div', 'vx-sum__item');
-    wrap.append(el('p', 'vx-sum__label', label));
-    wrap.append(el('p', 'vx-sum__value' + (data.muted ? ' vx-sum__value--muted' : ''), data.value));
-    if (data.note) wrap.append(el('p', 'vx-sum__note', data.note));
-    return wrap;
+  // Moves to a part of the report; the focus goes with it for keyboard and screen reader users.
+  function jumpTo(target) {
+    let reduce = false;
+    try { reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (e) { reduce = false; }
+    target.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
+    try { if (!target.hasAttribute('tabindex')) target.setAttribute('tabindex', '-1'); target.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+  }
+
+  function tile(key, label, target, data, T) {
+    const [tone, value, chip, note] = data;
+    const a = el('a', 'vx-sum__item vx-tone--' + tone);
+    a.href = '#' + target;
+    a.dataset.tile = key;
+    a.addEventListener('click', (e) => {
+      const t = document.getElementById(target);
+      if (!t) return;
+      e.preventDefault();
+      jumpTo(t);
+      track('report_tile_click', { report_tile: key, tile_status: tone });
+    });
+    a.append(el('p', 'vx-sum__label', label));
+    const v = el('p', 'vx-sum__value' + (key === 'mileage' && chip ? '' : ' vx-sum__value--text'));
+    if (tone === 'loading') v.append(el('span', 'vx-sum__spin'));
+    v.append(document.createTextNode(value));
+    a.append(v);
+    if (chip) a.append(el('p', 'vx-sum__chip', chip));
+    if (note) a.append(el('p', 'vx-sum__note', note));
+    if (tone !== 'loading') a.append(el('span', 'vx-sum__more', T.details + ' ↓'));
+    return a;
   }
 
   // The report on screen, but only while it is the report for the VIN we have answers for.
@@ -195,9 +337,31 @@
     box.dataset.lang = lang;
     box.setAttribute('aria-label', T.title);
     const card = el('div', 'vx-sum__card');
-    card.append(el('p', 'vx-sum__head', T.title), item(T.mileage, mileageValue(lang, T)), item(T.year, yearValue(T)));
-    box.replaceChildren(card, shareRow(lang, state.vin));
+    const grid = el('div', 'vx-sum__grid');
+    grid.append(
+      tile('mileage', T.mileage, 'report-history', mileageTile(lang, T), T),
+      tile('insurance', T.insurance, 'report-insurance', insuranceTile(T), T),
+      tile('inspection', T.inspection, 'report-history', inspectionTile(T), T),
+      tile('vehicle', T.vehicle, 'report-vehicle', vehicleTile(T), T),
+    );
+    card.append(el('p', 'vx-sum__head', T.title), grid);
+    const parts = [card, shareRow(lang, state.vin)];
+    const garage = garagePanel(lang, true);
+    if (garage) parts.push(garage);
+    box.replaceChildren(...parts);
     if (box.nextElementSibling !== report) report.before(box);
+    recallTone();
+    dockUpdate();
+  }
+
+  // Recall card: when the decoder gave too little for a recall lookup (the site then skips the
+  // lookup), show the card as information rather than as a warning.
+  function recallTone() {
+    const card = document.getElementById('report-recalls');
+    const v = state.vehicle;
+    if (!card || !currentReport() || v === undefined) return;
+    const decoded = !!(v && v.found === true && v.decodingStatus === 'decoded' && v.make && v.model && v.modelYear);
+    if (card.classList.contains('vx-neutral') !== !decoded) card.classList.toggle('vx-neutral', !decoded);
   }
 
   // ---------- watching the site's own API requests ----------
@@ -206,7 +370,7 @@
     try {
       const u = new URL(url, location.href);
       if (u.origin !== location.origin) return null;
-      const m = u.pathname.match(/^\/api\/(check-vin|decode-vin|check-insurance|check-plate)\.php$/);
+      const m = u.pathname.match(/^\/api\/(check-vin|decode-vin|check-insurance|check-plate|check-recalls)\.php$/);
       return m ? m[1] : null;
     } catch (e) { return null; }
   };
@@ -222,11 +386,12 @@
     if (!name || method !== 'POST') return p;
     const sent = bodyJson(init) || {};
     if (name === 'check-vin' && sent.vin && sent.vin !== state.vin) {
-      state.vin = String(sent.vin); state.history = undefined; state.vehicle = undefined;
+      state.vin = String(sent.vin); state.history = undefined; state.vehicle = undefined; state.insurance = undefined;
       if (box) { box.remove(); box = null; }
     }
-    p.then((res) => res.clone().json().then((data) => onAnswer(name, sent, data, res.ok, res.status)).catch(() => onAnswer(name, sent, null, false, res.status)))
-      .catch(() => onAnswer(name, sent, null, false, 0));
+    const t0 = Date.now();
+    p.then((res) => { sourceTiming(name, sent, Date.now() - t0, res.ok); return res.clone().json().then((data) => onAnswer(name, sent, data, res.ok, res.status)).catch(() => onAnswer(name, sent, null, false, res.status)); })
+      .catch(() => { sourceTiming(name, sent, Date.now() - t0, false); onAnswer(name, sent, null, false, 0); });
     return p;
   };
 
@@ -242,8 +407,9 @@
   function onAnswer(name, sent, data, ok, status) {
     try {
       trackFailure(name, sent, data, ok, status);
-      if (name === 'check-vin' && sent.vin === state.vin) { state.history = ok && data ? data : { error: true }; render(); setTimeout(ndPlace, 0); }
-      if (name === 'decode-vin' && sent.vin === state.vin) { state.vehicle = ok && data ? data : { error: true }; render(); }
+      if (name === 'check-vin' && sent.vin === state.vin) { state.history = ok && data ? data : { error: true }; garRecord(); render(); setTimeout(ndPlace, 0); }
+      if (name === 'decode-vin' && sent.vin === state.vin) { state.vehicle = ok && data ? data : { error: true }; garRecord(); render(); }
+      if (name === 'check-insurance' && sent.vin === state.vin) { state.insurance = ok && data && !data.error ? data : { error: true }; garRecord(); render(); }
       if (name === 'check-insurance' && ok && data && !data.error) {
         track('vin_insurance_result', {
           insurance_status: data.active === true ? 'active' : data.found === false ? 'not_found' : 'inactive',
@@ -263,6 +429,12 @@
           if (ins && ins.status === 'active' && ins.insurer) params.insurer = ins.insurer;
           if (vig) params.vignette_status = vig.status;
           if (ok && !data.error) { gtpOnPlate(sent.plate); remOnPlate(sent.plate, data.checks); setTimeout(() => { gtpPlace(); remPlace(); }, 0); }
+        }
+        if (country === 'NL') {
+          nlt.plate = data.status === 'found' ? String(data.plate || sent.plate || '').toUpperCase().replace(/[\s-]/g, '') : null;
+          nlt.exported = data.vehicle && typeof data.vehicle.exported === 'boolean' ? data.vehicle.exported : null;
+          if (nlt.card) { nlt.card.remove(); nlt.card = null; }
+          setTimeout(nltPlace, 0);
         }
         track('plate_check', params);
       }
@@ -886,11 +1058,11 @@
       question: 'Откъде е внесена колата?',
       note: 'Външните връзки водят към официални източници в съответната държава. VINTRAX не им изпраща данни за колата.',
       countries: [
-        ['DE', 'Германия', 'Германия няма безплатен публичен регистър с пробега. Поискай от продавача протоколите от прегледите (TÜV, DEKRA и др.), в които е записан пробегът, и сервизната история. Сравни датите и километрите с обявата.'],
+        ['DE', 'Германия', 'Германия няма безплатен публичен регистър с пробега. Поискай от продавача протоколите от прегледите (TÜV, DEKRA и др.), в които е записан пробегът, и сервизната история. Сравни датите и километрите с обявата. Ако колата е била регистрирана в Нидерландия след 3 февруари 2026 г., нидерландският доклад RDW-Voertuigrapport съдържа и германските ѝ показания.'],
         ['IT', 'Италия', 'Ако знаеш италианския номер (от документите или снимките в обявата), провери тук прегледите след 1 юни 2018 г. с километрите.', 'plate', 'Провери италианския номер'],
         ['FR', 'Франция', 'Поискай от продавача доклад HistoVec. Безплатен е, генерира го собственикът и го споделя с линк. Съдържа техническите прегледи и историята на пробега.', 'https://histovec.interieur.gouv.fr/', 'Към HistoVec'],
         ['BE', 'Белгия', 'В Белгия продавачът е длъжен да даде на купувача Car-Pass – документ с историята на пробега. Поискай го, преди да пътуваш за колата.', 'https://www.car-pass.be/en', 'Какво е Car-Pass'],
-        ['NL', 'Нидерландия', 'Ако знаеш нидерландския номер, провери го тук: официални данни от RDW, включително оценка дали пробегът е логичен.', 'plate', 'Провери нидерландския номер'],
+        ['NL', 'Нидерландия', 'Ако знаеш нидерландския номер, провери го тук: официални данни от RDW, включително оценка дали пробегът е логичен. Всички показания с дати са в RDW-Voertuigrapport — безплатен доклад, който собственикът или търговецът в Нидерландия изтегля от RDW. Поискай го от продавача или вносителя.', 'plate', 'Провери нидерландския номер'],
         ['GB', 'Великобритания', 'Провери безплатно историята на прегледите MOT в GOV.UK по британския номер. Показва пробега при всеки преглед.', 'https://www.gov.uk/check-mot-history', 'Към MOT историята'],
         ['US', 'САЩ', 'За коли от САЩ провери безплатно в NICB VINCheck дали колата е обявявана за открадната или за тотална щета от застраховател (до 5 проверки на ден).', 'https://www.nicb.org/vincheck', 'Към NICB VINCheck'],
         ['OTHER', 'Друга', 'Поискай документи с дати и километри: протоколи от прегледи, сервизни фактури или разпечатка на сервизната история от официален сервиз на марката.'],
@@ -903,11 +1075,11 @@
       question: 'Where was the car imported from?',
       note: 'External links go to official sources in that country. VINTRAX does not send them any data about the car.',
       countries: [
-        ['DE', 'Germany', 'Germany has no free public mileage register. Ask the seller for the inspection reports (TÜV, DEKRA, etc.), which record the mileage, and the service history. Compare the dates and kilometres with the listing.'],
+        ['DE', 'Germany', 'Germany has no free public mileage register. Ask the seller for the inspection reports (TÜV, DEKRA, etc.), which record the mileage, and the service history. Compare the dates and kilometres with the listing. If the car was registered in the Netherlands after 3 February 2026, the Dutch RDW-Voertuigrapport also lists its German readings.'],
         ['IT', 'Italy', 'If you know the Italian plate (from the documents or the listing photos), check its inspections since 1 June 2018 with the recorded kilometres here.', 'plate', 'Check the Italian plate'],
         ['FR', 'France', 'Ask the seller for a HistoVec report. It is free, the owner creates it and shares it by link. It lists the technical inspections and the mileage history.', 'https://histovec.interieur.gouv.fr/', 'Go to HistoVec'],
         ['BE', 'Belgium', 'In Belgium the seller must give the buyer a Car-Pass, a document with the mileage history. Ask for it before you travel to see the car.', 'https://www.car-pass.be/en', 'What is Car-Pass'],
-        ['NL', 'Netherlands', 'If you know the Dutch plate, check it here: official RDW data, including a judgement of whether the mileage is logical.', 'plate', 'Check the Dutch plate'],
+        ['NL', 'Netherlands', 'If you know the Dutch plate, check it here: official RDW data, including a judgement of whether the mileage is logical. Every reading with its date is in the RDW-Voertuigrapport, a free report the owner or trader in the Netherlands downloads from RDW. Ask the seller or importer for it.', 'plate', 'Check the Dutch plate'],
         ['GB', 'United Kingdom', 'Check the MOT test history for free on GOV.UK with the British plate. It shows the mileage at each test.', 'https://www.gov.uk/check-mot-history', 'Go to MOT history'],
         ['US', 'USA', 'For cars from the USA, check for free on NICB VINCheck whether the car was reported stolen or declared a total loss by an insurer (up to 5 checks a day).', 'https://www.nicb.org/vincheck', 'Go to NICB VINCheck'],
         ['OTHER', 'Other', 'Ask for documents with dates and kilometres: inspection reports, service invoices or a service history printout from an official dealer of the brand.'],
@@ -920,11 +1092,11 @@
       question: "Da quale paese è stata importata l'auto?",
       note: "I link esterni portano a fonti ufficiali di quel paese. VINTRAX non invia loro alcun dato sull'auto.",
       countries: [
-        ['DE', 'Germania', "In Germania non esiste un registro pubblico gratuito dei chilometri. Chiedi al venditore i rapporti delle revisioni (TÜV, DEKRA, ecc.), che riportano i chilometri, e lo storico dei tagliandi. Confronta date e chilometri con l'annuncio."],
+        ['DE', 'Germania', "In Germania non esiste un registro pubblico gratuito dei chilometri. Chiedi al venditore i rapporti delle revisioni (TÜV, DEKRA, ecc.), che riportano i chilometri, e lo storico dei tagliandi. Confronta date e chilometri con l'annuncio. Se l'auto è stata immatricolata nei Paesi Bassi dopo il 3 febbraio 2026, il report olandese RDW-Voertuigrapport contiene anche le sue letture tedesche."],
         ['IT', 'Italia', "Se conosci la targa italiana (dai documenti o dalle foto dell'annuncio), qui puoi verificare le revisioni dal 1° giugno 2018 con i chilometri registrati.", 'plate', 'Verifica la targa italiana'],
         ['FR', 'Francia', 'Chiedi al venditore un rapporto HistoVec. È gratuito, lo crea il proprietario e lo condivide tramite link. Elenca le revisioni tecniche e lo storico dei chilometri.', 'https://histovec.interieur.gouv.fr/', 'Vai a HistoVec'],
         ['BE', 'Belgio', "In Belgio il venditore deve consegnare all'acquirente il Car-Pass, un documento con lo storico dei chilometri. Chiedilo prima di partire per vedere l'auto.", 'https://www.car-pass.be/en', "Cos'è il Car-Pass"],
-        ['NL', 'Paesi Bassi', 'Se conosci la targa olandese, verificala qui: dati ufficiali RDW, compreso un giudizio sulla coerenza dei chilometri.', 'plate', 'Verifica la targa olandese'],
+        ['NL', 'Paesi Bassi', 'Se conosci la targa olandese, verificala qui: dati ufficiali RDW, compreso un giudizio sulla coerenza dei chilometri. Tutte le letture con le date sono nel RDW-Voertuigrapport, un report gratuito che il proprietario o il commerciante nei Paesi Bassi scarica dal sito RDW. Chiedilo al venditore o all’importatore.', 'plate', 'Verifica la targa olandese'],
         ['GB', 'Regno Unito', 'Verifica gratis lo storico dei test MOT su GOV.UK con la targa britannica. Mostra i chilometri a ogni test.', 'https://www.gov.uk/check-mot-history', 'Vai allo storico MOT'],
         ['US', 'USA', "Per le auto dagli USA, verifica gratis su NICB VINCheck se l'auto è stata segnalata come rubata o dichiarata perdita totale da un assicuratore (fino a 5 verifiche al giorno).", 'https://www.nicb.org/vincheck', 'Vai a NICB VINCheck'],
         ['OTHER', 'Altro', 'Chiedi documenti con date e chilometri: rapporti di revisione, fatture dei tagliandi o una stampa dello storico di manutenzione da un concessionario ufficiale del marchio.'],
@@ -937,11 +1109,11 @@
       question: 'Aus welchem Land wurde das Auto importiert?',
       note: 'Externe Links führen zu offiziellen Quellen im jeweiligen Land. VINTRAX sendet ihnen keine Daten zum Auto.',
       countries: [
-        ['DE', 'Deutschland', 'In Deutschland gibt es kein kostenloses öffentliches Kilometerregister. Fragen Sie den Verkäufer nach den Prüfberichten (TÜV, DEKRA usw.), in denen der Kilometerstand steht, und nach dem Serviceheft. Vergleichen Sie Daten und Kilometer mit dem Inserat.'],
+        ['DE', 'Deutschland', 'In Deutschland gibt es kein kostenloses öffentliches Kilometerregister. Fragen Sie den Verkäufer nach den Prüfberichten (TÜV, DEKRA usw.), in denen der Kilometerstand steht, und nach dem Serviceheft. Vergleichen Sie Daten und Kilometer mit dem Inserat. Wurde das Auto nach dem 3. Februar 2026 in den Niederlanden zugelassen, enthält der niederländische RDW-Voertuigrapport auch seine deutschen Stände.'],
         ['IT', 'Italien', 'Wenn Sie das italienische Kennzeichen kennen (aus den Papieren oder den Fotos im Inserat), prüfen Sie hier die Prüfungen seit dem 1. Juni 2018 mit den erfassten Kilometerständen.', 'plate', 'Italienisches Kennzeichen prüfen'],
         ['FR', 'Frankreich', 'Bitten Sie den Verkäufer um einen HistoVec-Bericht. Er ist kostenlos, der Halter erstellt ihn und teilt ihn per Link. Er listet die technischen Prüfungen und die Kilometerhistorie.', 'https://histovec.interieur.gouv.fr/', 'Zu HistoVec'],
         ['BE', 'Belgien', 'In Belgien muss der Verkäufer dem Käufer einen Car-Pass übergeben, ein Dokument mit der Kilometerhistorie. Fragen Sie danach, bevor Sie zur Besichtigung fahren.', 'https://www.car-pass.be/en', 'Was ist der Car-Pass'],
-        ['NL', 'Niederlande', 'Wenn Sie das niederländische Kennzeichen kennen, prüfen Sie es hier: offizielle RDW-Daten, einschließlich einer Bewertung, ob der Kilometerstand logisch ist.', 'plate', 'Niederländisches Kennzeichen prüfen'],
+        ['NL', 'Niederlande', 'Wenn Sie das niederländische Kennzeichen kennen, prüfen Sie es hier: offizielle RDW-Daten, einschließlich einer Bewertung, ob der Kilometerstand logisch ist. Alle Stände mit Datum stehen im RDW-Voertuigrapport, einem kostenlosen Bericht, den der Halter oder Händler in den Niederlanden bei der RDW herunterlädt. Fragen Sie den Verkäufer oder Importeur danach.', 'plate', 'Niederländisches Kennzeichen prüfen'],
         ['GB', 'Vereinigtes Königreich', 'Prüfen Sie die MOT-Historie kostenlos auf GOV.UK mit dem britischen Kennzeichen. Sie zeigt den Kilometerstand bei jeder Prüfung.', 'https://www.gov.uk/check-mot-history', 'Zur MOT-Historie'],
         ['US', 'USA', 'Bei Autos aus den USA prüfen Sie kostenlos bei NICB VINCheck, ob das Auto als gestohlen gemeldet oder von einer Versicherung als Totalschaden eingestuft wurde (bis zu 5 Abfragen pro Tag).', 'https://www.nicb.org/vincheck', 'Zu NICB VINCheck'],
         ['OTHER', 'Anderes Land', 'Fragen Sie nach Unterlagen mit Daten und Kilometerständen: Prüfberichte, Werkstattrechnungen oder ein Ausdruck der Servicehistorie von einem Vertragshändler der Marke.'],
@@ -954,11 +1126,11 @@
       question: 'Uit welk land is de auto geïmporteerd?',
       note: 'Externe links gaan naar officiële bronnen in dat land. VINTRAX stuurt ze geen gegevens over de auto.',
       countries: [
-        ['DE', 'Duitsland', 'Duitsland heeft geen gratis openbaar kilometerregister. Vraag de verkoper om de keuringsrapporten (TÜV, DEKRA enz.), waarin de kilometerstand staat, en de onderhoudshistorie. Vergelijk de data en kilometers met de advertentie.'],
+        ['DE', 'Duitsland', 'Duitsland heeft geen gratis openbaar kilometerregister. Vraag de verkoper om de keuringsrapporten (TÜV, DEKRA enz.), waarin de kilometerstand staat, en de onderhoudshistorie. Vergelijk de data en kilometers met de advertentie. Stond de auto na 3 februari 2026 in Nederland geregistreerd, dan staan de Duitse standen ook in het RDW-Voertuigrapport.'],
         ['IT', 'Italië', "Als je het Italiaanse kenteken kent (uit de papieren of de foto's in de advertentie), controleer hier de keuringen sinds 1 juni 2018 met de geregistreerde kilometerstanden.", 'plate', 'Italiaans kenteken controleren'],
         ['FR', 'Frankrijk', 'Vraag de verkoper om een HistoVec-rapport. Het is gratis, de eigenaar maakt het aan en deelt het via een link. Het toont de technische keuringen en de kilometerhistorie.', 'https://histovec.interieur.gouv.fr/', 'Naar HistoVec'],
         ['BE', 'België', 'In België moet de verkoper de koper een Car-Pass geven, een document met de kilometerhistorie. Vraag erom voordat je de auto gaat bekijken.', 'https://www.car-pass.be/nl', 'Wat is Car-Pass'],
-        ['NL', 'Nederland', 'Als je het Nederlandse kenteken kent, controleer het hier: officiële RDW-gegevens, inclusief een oordeel of de kilometerstand logisch is.', 'plate', 'Nederlands kenteken controleren'],
+        ['NL', 'Nederland', 'Als je het Nederlandse kenteken kent, controleer het hier: officiële RDW-gegevens, inclusief een oordeel of de kilometerstand logisch is. Alle standen met data staan in het RDW-Voertuigrapport, een gratis rapport dat de eigenaar of handelaar in Nederland bij de RDW downloadt. Vraag de verkoper of importeur erom.', 'plate', 'Nederlands kenteken controleren'],
         ['GB', 'Verenigd Koninkrijk', 'Bekijk gratis de MOT-historie op GOV.UK met het Britse kenteken. Die toont de kilometerstand bij elke keuring.', 'https://www.gov.uk/check-mot-history', 'Naar de MOT-historie'],
         ['US', 'VS', "Voor auto's uit de VS controleer je gratis op NICB VINCheck of de auto als gestolen is gemeld of door een verzekeraar total loss is verklaard (tot 5 checks per dag).", 'https://www.nicb.org/vincheck', 'Naar NICB VINCheck'],
         ['OTHER', 'Ander land', 'Vraag om documenten met data en kilometers: keuringsrapporten, onderhoudsfacturen of een uitdraai van de onderhoudshistorie van een officiële dealer van het merk.'],
@@ -1371,16 +1543,637 @@
     } catch (e) { /* never break the page */ }
   }
 
+  // ---------- 9. (2026-12-31) checked cars: compare and reopen ----------
+  // Every VIN checked during the visit, with its main answers, so a buyer comparing listings can
+  // switch between cars. Shown under the board after two checks, and on the home page under the
+  // search once a check was closed. Kept only in this tab's memory unless the visitor ticks
+  // "keep on this device" (then in this browser's localStorage, vx_garage). Nothing is sent anywhere.
+  // Analytics (consent only): garage_open, garage_keep, garage_clear with the list size, never VINs.
+  const GAR_TEXTS = {
+    bg: {
+      title: 'Сравни проверените коли', recent: 'Последните ти проверки', car: 'Автомобил', mileage: 'Пробег', insurance: 'ГО', inspection: 'Преглед',
+      open: 'Отвори справката', current: 'на екрана', keep: 'Запомни ги на това устройство', clear: 'Изчисти списъка',
+      memory: 'Списъкът е само в този раздел и изчезва, когато го затвориш.', stored: 'Списъкът е запазен в този браузър. Не се изпраща никъде.',
+      unknownCar: 'Неразпознат автомобил', yes: 'валидна', no: 'няма', ok: 'валиден', late: 'изтекъл', none: 'няма записи', km: 'км',
+    },
+    en: {
+      title: 'Compare the cars you checked', recent: 'Your recent checks', car: 'Car', mileage: 'Mileage', insurance: 'Liability', inspection: 'Inspection',
+      open: 'Open the report', current: 'on screen', keep: 'Remember them on this device', clear: 'Clear the list',
+      memory: 'The list stays only in this tab and disappears when you close it.', stored: 'The list is saved in this browser. It is not sent anywhere.',
+      unknownCar: 'Unrecognised car', yes: 'valid', no: 'none', ok: 'valid', late: 'overdue', none: 'no records', km: 'km',
+    },
+    it: {
+      title: 'Confronta le auto verificate', recent: 'Le tue ultime verifiche', car: 'Auto', mileage: 'Chilometri', insurance: 'RC', inspection: 'Revisione',
+      open: 'Apri il report', current: 'sullo schermo', keep: 'Ricordale su questo dispositivo', clear: "Svuota l'elenco",
+      memory: "L'elenco resta solo in questa scheda e sparisce quando la chiudi.", stored: "L'elenco è salvato in questo browser. Non viene inviato da nessuna parte.",
+      unknownCar: 'Auto non riconosciuta', yes: 'valida', no: 'nessuna', ok: 'valida', late: 'scaduta', none: 'nessun dato', km: 'km',
+    },
+    de: {
+      title: 'Geprüfte Autos vergleichen', recent: 'Ihre letzten Abfragen', car: 'Auto', mileage: 'Kilometer', insurance: 'Haftpflicht', inspection: 'Prüfung',
+      open: 'Bericht öffnen', current: 'angezeigt', keep: 'Auf diesem Gerät merken', clear: 'Liste leeren',
+      memory: 'Die Liste bleibt nur in diesem Tab und verschwindet, wenn Sie ihn schließen.', stored: 'Die Liste ist in diesem Browser gespeichert. Sie wird nirgendwohin gesendet.',
+      unknownCar: 'Nicht erkanntes Auto', yes: 'gültig', no: 'keine', ok: 'gültig', late: 'abgelaufen', none: 'keine Einträge', km: 'km',
+    },
+    nl: {
+      title: 'Vergelijk de gecheckte auto’s', recent: 'Je laatste checks', car: 'Auto', mileage: 'Kilometerstand', insurance: 'WA', inspection: 'Keuring',
+      open: 'Rapport openen', current: 'op het scherm', keep: 'Onthoud ze op dit apparaat', clear: 'Lijst wissen',
+      memory: 'De lijst blijft alleen in dit tabblad en verdwijnt als je het sluit.', stored: 'De lijst is opgeslagen in deze browser. Hij wordt nergens naartoe gestuurd.',
+      unknownCar: 'Onbekende auto', yes: 'geldig', no: 'geen', ok: 'geldig', late: 'verlopen', none: 'geen gegevens', km: 'km',
+    },
+  };
+  const GAR_CSS = [
+    '.vx-gar{margin-top:14px;border:1px solid #E2E8F0;border-radius:14px;background:#fff;font-family:var(--font-body,Inter,system-ui,sans-serif);color:#0F172A}',
+    '.vx-gar > summary{list-style:none;cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;font-weight:700;font-size:15px}',
+    '.vx-gar > summary::-webkit-details-marker{display:none}.vx-gar > summary::marker{content:""}',
+    '.vx-gar > summary::after{content:"";width:9px;height:9px;border-right:2px solid #64748B;border-bottom:2px solid #64748B;transform:rotate(45deg);transition:transform .2s;flex:none;margin-right:4px}',
+    '.vx-gar[open] > summary::after{transform:rotate(-135deg)}',
+    '.vx-gar > summary:focus-visible{outline:3px solid #93B4FF;outline-offset:-3px;border-radius:14px}',
+    '.vx-gar__count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;margin-left:8px;padding:0 7px;border-radius:999px;background:#EEF2FF;color:#0047FF;font-size:12px}',
+    '.vx-gar__body{padding:0 16px 14px}',
+    '.vx-gar--home{margin:28px auto 0;max-width:64rem;box-sizing:border-box}',
+    '.vx-gar--home .vx-gar__title{margin:0;padding:14px 16px 4px;font-family:var(--font-heading,sans-serif);font-size:18px;font-weight:800}',
+    '.vx-gar__wrap{padding:0 16px}@media (min-width:640px){.vx-gar__wrap{padding:0 24px}}',
+    '.vx-gar__head,.vx-gar__row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}',
+    '.vx-gar__head{padding:6px 10px;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#64748B;border-bottom:1px solid #E2E8F0}',
+    '.vx-gar__row{width:100%;box-sizing:border-box;margin:0;padding:10px;border:0;border-bottom:1px solid #F1F5F9;background:none;text-align:left;font:inherit;color:inherit;cursor:pointer;border-radius:10px}',
+    'button.vx-gar__row:hover{background:#F8FAFC}',
+    'button.vx-gar__row:focus-visible{outline:3px solid #93B4FF;outline-offset:-3px}',
+    '.vx-gar__row.is-current{background:#F5F8FF;cursor:default}',
+    '.vx-gar__car{display:flex;flex-direction:column;min-width:0}',
+    '.vx-gar__name{font-weight:700;font-size:14px;line-height:1.35;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}',
+    '.vx-gar__vin{margin-top:2px;font-family:var(--font-mono,monospace);font-size:11.5px;color:#64748B;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+    '.vx-gar__tag{display:inline-block;white-space:nowrap;margin-left:6px;padding:1px 7px;border-radius:999px;background:#0047FF;color:#fff;font:700 10px/1.6 var(--font-body,Inter,system-ui,sans-serif);vertical-align:1px}',
+    '.vx-gar__cell{display:flex;align-items:center;gap:7px;min-width:0;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.vx-gar__k{display:none}',
+    '.vx-dot{width:9px;height:9px;border-radius:50%;flex:none;background:#94A3B8}',
+    '.vx-dot--good{background:#059669}.vx-dot--info{background:#0047FF}.vx-dot--warn{background:#D97706}.vx-dot--bad{background:#DC2626}',
+    '.vx-gar__foot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px;margin-top:10px;font-size:12.5px;color:#475569}',
+    '.vx-gar__keep{display:inline-flex;align-items:center;gap:8px;font-weight:600;color:#0F172A;cursor:pointer}',
+    '.vx-gar__keep input{width:18px;height:18px;accent-color:#0047FF}',
+    '.vx-gar__clear{border:0;background:none;padding:6px 0;font:600 12.5px/1 var(--font-body,Inter,system-ui,sans-serif);color:#B91C1C;cursor:pointer;text-decoration:underline}',
+    '.vx-gar__note{flex-basis:100%;margin:0}',
+    '@media (max-width:639px){.vx-gar__head{display:none}.vx-gar__row{grid-template-columns:1fr 1fr;gap:6px 12px;padding:12px 8px}.vx-gar__car{grid-column:1/-1}.vx-gar__k{display:inline;font-weight:500;color:#64748B}.vx-gar__cell{display:block;white-space:normal;line-height:1.4}.vx-gar__cell .vx-dot{display:inline-block;margin-right:7px;vertical-align:1px}}',
+    '@media print{.vx-gar{display:none}}',
+  ].join('\n');
+  let garStyled = false;
+  const gar = { items: [], keep: false, loaded: false, open: false };
+  const VIN_RE = /^[A-HJ-NPR-Z0-9]{17}$/;
+  function garLoad() {
+    if (gar.loaded) return;
+    gar.loaded = true;
+    try {
+      gar.keep = localStorage.getItem('vx_garage_keep') === '1';
+      if (!gar.keep) return;
+      const list = JSON.parse(localStorage.getItem('vx_garage') || '[]');
+      if (Array.isArray(list)) gar.items = list.filter((x) => x && typeof x === 'object' && VIN_RE.test(String(x.vin))).slice(0, 12);
+    } catch (e) { gar.keep = false; }
+  }
+  function garSave() {
+    if (!gar.keep) return;
+    try { localStorage.setItem('vx_garage', JSON.stringify(gar.items.slice(0, 12))); } catch (e) { /* ignore */ }
+  }
+  function garSetKeep(on) {
+    gar.keep = on;
+    try {
+      if (on) { localStorage.setItem('vx_garage_keep', '1'); garSave(); } else { localStorage.removeItem('vx_garage_keep'); localStorage.removeItem('vx_garage'); }
+    } catch (e) { /* ignore */ }
+  }
+  // Updates the entry for the VIN on screen from whatever answers have arrived.
+  function garRecord() {
+    if (!state.vin) return;
+    garLoad();
+    const h = state.history, v = state.vehicle, i = state.insurance;
+    let item = gar.items.find((x) => x.vin === state.vin);
+    if (!item) { item = { vin: state.vin }; gar.items.unshift(item); }
+    item.at = Date.now();
+    if (v !== undefined) { item.name = vehicleName(v); item.year = vehicleYear(v); }
+    if (h !== undefined) {
+      const has = h && !h.error && h.found !== false && Array.isArray(h.inspections) && h.inspections.length;
+      item.km = has ? (Number.isFinite(h.lastMileage) ? h.lastMileage : (h.inspections[0].kmCovered ?? null)) : null;
+      item.verdict = has ? h.verdict : (h && h.found === false ? 'none' : 'error');
+      item.tech = h && typeof h.techInspValid === 'boolean' ? h.techInspValid : null;
+    }
+    if (i !== undefined) {
+      item.ins = i && !i.error ? (i.active === true ? 'yes' : 'no') : 'error';
+      item.insTo = i && i.active === true ? fmtDate(i.validTo) : '';
+    }
+    gar.items.sort((a, b) => (b.at || 0) - (a.at || 0));
+    gar.items = gar.items.slice(0, 12);
+    garSave();
+  }
+  const verdictTone = (v) => ({ clean: 'info', rolled_back: 'bad', suspicious: 'warn' }[v] || 'muted');
+  function garCell(key, text, tone) {
+    const c = el('span', 'vx-gar__cell');
+    c.append(el('span', 'vx-dot vx-dot--' + tone), el('span', 'vx-gar__k', key + ': '), document.createTextNode(text));
+    return c;
+  }
+  // Opens another checked car: on the home page the VIN form runs it in place, elsewhere it goes home.
+  function openVin(vin) {
+    const home = /^\/(?:(?:en|it|de|nl)\/?)?$/.test(location.pathname);
+    const input = document.querySelector('form input[autocapitalize="characters"]');
+    const form = input && input.form;
+    const button = form && form.querySelector('button[type="submit"]');
+    if (home && input && button) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, vin);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      setTimeout(() => button.click(), 50);
+      return;
+    }
+    gtpOpenReport(vin);
+  }
+  function garagePanel(lang, inReport) {
+    garLoad();
+    const n = gar.items.length;
+    if (inReport ? n < 2 : n < 1) return null;
+    if (!garStyled) { const st = document.createElement('style'); st.textContent = GAR_CSS; document.head.appendChild(st); garStyled = true; }
+    const T = GAR_TEXTS[lang];
+    const list = el('div', 'vx-gar__list');
+    const head = el('div', 'vx-gar__head');
+    head.setAttribute('aria-hidden', 'true');
+    head.append(el('span', '', T.car), el('span', '', T.mileage), el('span', '', T.insurance), el('span', '', T.inspection));
+    list.append(head);
+    for (const item of gar.items) {
+      const current = inReport && item.vin === state.vin;
+      const row = el(current ? 'div' : 'button', 'vx-gar__row' + (current ? ' is-current' : ''));
+      if (!current) {
+        row.type = 'button';
+        row.setAttribute('aria-label', `${T.open}: ${item.name || T.unknownCar}, VIN ${item.vin}`);
+        row.addEventListener('click', () => { track('garage_open', { garage_size: gar.items.length, garage_place: inReport ? 'report' : 'home' }); openVin(item.vin); });
+      }
+      const car = el('span', 'vx-gar__car');
+      const name = el('span', 'vx-gar__name', item.name || T.unknownCar);
+      if (current) name.append(el('span', 'vx-gar__tag', T.current));
+      car.append(name, el('span', 'vx-gar__vin', (item.year ? item.year + ' · ' : '') + item.vin));
+      const km = Number.isFinite(item.km) ? fmtKm(item.km, lang, { km: T.km }) : (item.verdict === 'none' ? T.none : '—');
+      const ins = item.ins === 'yes' ? T.yes + (item.insTo ? ' · ' + item.insTo : '') : item.ins === 'no' ? T.no : '—';
+      const tech = item.tech === true ? T.ok : item.tech === false ? T.late : '—';
+      row.append(car,
+        garCell(T.mileage, km, verdictTone(item.verdict)),
+        garCell(T.insurance, ins, item.ins === 'yes' ? 'good' : item.ins === 'no' ? 'warn' : 'muted'),
+        garCell(T.inspection, tech, item.tech === true ? 'good' : item.tech === false ? 'warn' : 'muted'));
+      list.append(row);
+    }
+    const foot = el('div', 'vx-gar__foot');
+    const keepLabel = el('label', 'vx-gar__keep');
+    const keep = el('input');
+    keep.type = 'checkbox';
+    keep.checked = gar.keep;
+    keep.addEventListener('change', () => {
+      garSetKeep(keep.checked);
+      note.textContent = keep.checked ? T.stored : T.memory;
+      track('garage_keep', { garage_keep: keep.checked ? 'on' : 'off', garage_size: gar.items.length });
+    });
+    keepLabel.append(keep, document.createTextNode(T.keep));
+    const clear = el('button', 'vx-gar__clear', T.clear);
+    clear.type = 'button';
+    clear.addEventListener('click', () => {
+      track('garage_clear', { garage_size: gar.items.length });
+      gar.items = state.vin && inReport ? gar.items.filter((x) => x.vin === state.vin) : [];
+      garSetKeep(false);
+      render();
+      garPlaceHome(true);
+    });
+    const note = el('p', 'vx-gar__note', gar.keep ? T.stored : T.memory);
+    foot.append(keepLabel, clear, note);
+    if (inReport) {
+      const d = el('details', 'vx-gar');
+      d.open = gar.open;
+      d.addEventListener('toggle', () => { gar.open = d.open; if (d.open) track('garage_view', { garage_size: gar.items.length }); });
+      const s = el('summary');
+      const count = el('span', 'vx-gar__count', String(n));
+      const label = el('span');
+      label.append(document.createTextNode(T.title), count);
+      s.replaceChildren(label);
+      const body = el('div', 'vx-gar__body');
+      body.append(list, foot);
+      d.append(s, body);
+      return d;
+    }
+    const wrap = el('div', 'vx-gar__wrap');
+    wrap.dataset.lang = lang;
+    wrap.dataset.n = String(n);
+    const panel = el('section', 'vx-gar vx-gar--home');
+    panel.setAttribute('aria-labelledby', 'vx-gar-title');
+    const h = el('h2', 'vx-gar__title', T.recent);
+    h.id = 'vx-gar-title';
+    const body = el('div', 'vx-gar__body');
+    body.append(list, foot);
+    panel.append(h, body);
+    wrap.append(panel);
+    return wrap;
+  }
+  // Home page without a report: the list under the search, once React has taken over the page.
+  let garHome = null;
+  function garPlaceHome(force) {
+    try {
+      garLoad();
+      const home = /^\/(?:(?:en|it|de|nl)\/?)?$/.test(location.pathname);
+      const main = document.getElementById('main-content');
+      const hero = main && main.firstElementChild;
+      // Added only after React has hydrated the whole page (the footer comes last), so the page
+      // still matches the prerendered HTML React expects.
+      const foot = document.querySelector('footer a');
+      const live = foot && Object.keys(foot).some((k) => k.startsWith('__reactProps'));
+      if (!home || !hero || !live || findReport() || !gar.items.length) { if (garHome) { garHome.remove(); garHome = null; } return; }
+      if (force || !garHome || garHome.dataset.lang !== curLang() || garHome.dataset.n !== String(gar.items.length)) {
+        const p = garagePanel(curLang(), false);
+        if (!p) { if (garHome) { garHome.remove(); garHome = null; } return; }
+        if (garHome) garHome.replaceWith(p);
+        garHome = p;
+      }
+      if (garHome.previousElementSibling !== hero) hero.after(garHome);
+    } catch (e) { /* never break the page */ }
+  }
+
+  // ---------- 10. (2026-12-31) report action bar ----------
+  // Once the visitor scrolls past the board, a slim bar keeps the answer and the main actions in
+  // reach: back to the summary, share, new check. At the bottom of the screen, within thumb reach.
+  // Analytics (consent only): report_dock with the action.
+  const DOCK_TEXTS = {
+    bg: { label: 'Действия за справката', top: 'Накратко', share: 'Сподели', copied: 'Линкът е копиран', again: 'Нова проверка' },
+    en: { label: 'Report actions', top: 'Summary', share: 'Share', copied: 'Link copied', again: 'New check' },
+    it: { label: 'Azioni del report', top: 'Riepilogo', share: 'Condividi', copied: 'Link copiato', again: 'Nuova verifica' },
+    de: { label: 'Aktionen zum Bericht', top: 'Übersicht', share: 'Teilen', copied: 'Link kopiert', again: 'Neue Abfrage' },
+    nl: { label: 'Acties voor het rapport', top: 'Overzicht', share: 'Delen', copied: 'Link gekopieerd', again: 'Nieuwe check' },
+  };
+  const DOCK_CSS = [
+    '.vx-dock{position:fixed;z-index:45;left:50%;bottom:16px;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);box-sizing:border-box;padding:6px 6px 6px 14px;border:1px solid #E2E8F0;border-radius:999px;background:rgba(255,255,255,.97);box-shadow:0 10px 30px rgba(15,23,42,.18);font-family:var(--font-body,Inter,system-ui,sans-serif);transform:translate(-50%,160%);opacity:0;pointer-events:none;transition:transform .25s ease,opacity .25s ease}',
+    '.vx-dock.is-on{transform:translate(-50%,0);opacity:1;pointer-events:auto}',
+    '.vx-dock__state{display:flex;align-items:center;gap:8px;min-width:0;margin-right:4px;font-size:14px;font-weight:700;color:#0F172A;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.vx-dock__btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:0 13px;border:0;border-radius:999px;background:#F1F5F9;color:#0F172A;font:600 13px/1 var(--font-body,Inter,system-ui,sans-serif);cursor:pointer;white-space:nowrap}',
+    '.vx-dock__btn:hover{background:#E2E8F0}',
+    '.vx-dock__btn--main{background:#0047FF;color:#fff}.vx-dock__btn--main:hover{background:#0039CC}',
+    '.vx-dock__btn:focus-visible{outline:3px solid #93B4FF;outline-offset:2px}',
+    '.vx-dock__btn svg{width:16px;height:16px;flex:none}',
+    '.vx-dock__toast{position:absolute;left:50%;bottom:calc(100% + 8px);transform:translateX(-50%);padding:6px 12px;border-radius:999px;background:#0F172A;color:#fff;font-size:12.5px;font-weight:600;white-space:nowrap}',
+    '.vx-dock__toast:empty{display:none}',
+    '@media (max-width:639px){.vx-dock{left:62px;right:10px;bottom:calc(12px + env(safe-area-inset-bottom,0px));max-width:none;justify-content:space-between;transform:translateY(160%)}.vx-dock.is-on{transform:none}.vx-dock__btn{width:42px;padding:0}.vx-dock__btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}',
+    '@media (prefers-reduced-motion:reduce){.vx-dock{transition:none}}',
+    '@media print{.vx-dock{display:none}}',
+  ].join('\n');
+  const ICONS = {
+    top: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6"/></svg>',
+    share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>',
+    again: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',
+  };
+  let dock = null, dockLang = null, dockTick = false, dockToastTimer = 0;
+  function dockButton(kind, text, main, onClick) {
+    const b = el('button', 'vx-dock__btn' + (main ? ' vx-dock__btn--main' : ''));
+    b.type = 'button';
+    b.innerHTML = ICONS[kind];
+    b.append(el('span', '', text));
+    b.setAttribute('aria-label', text);
+    b.addEventListener('click', onClick);
+    return b;
+  }
+  function dockBuild() {
+    const lang = curLang();
+    const T = DOCK_TEXTS[lang];
+    const S = SHARE_TEXTS[lang];
+    if (!dock) {
+      const st = document.createElement('style');
+      st.textContent = DOCK_CSS;
+      document.head.appendChild(st);
+      dock = el('div', 'vx-dock');
+      dock.setAttribute('role', 'region');
+      window.addEventListener('scroll', dockSchedule, { passive: true });
+      window.addEventListener('resize', dockSchedule, { passive: true });
+      document.body.appendChild(dock);
+    }
+    dockLang = lang;
+    dock.setAttribute('aria-label', T.label);
+    const stateEl = el('span', 'vx-dock__state');
+    const toast = el('span', 'vx-dock__toast');
+    toast.setAttribute('aria-live', 'polite');
+    const top = dockButton('top', T.top, false, () => { track('report_dock', { dock_action: 'summary' }); if (box) jumpTo(box); });
+    const share = dockButton('share', T.share, false, () => {
+      track('report_dock', { dock_action: 'share' });
+      const url = shareUrl(curLang(), state.vin);
+      let native = false;
+      try { native = typeof navigator.share === 'function' && window.matchMedia('(pointer:coarse)').matches; } catch (e) { native = false; }
+      if (native) { try { navigator.share({ title: 'VINTRAX', text: `${S.text} (VIN ${state.vin})`, url }).catch(() => {}); } catch (e) { /* ignore */ } return; }
+      const done = () => { toast.textContent = T.copied; clearTimeout(dockToastTimer); dockToastTimer = setTimeout(() => { toast.textContent = ''; }, 2200); };
+      try { if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(done, () => window.prompt(S.copy, url)); return; } } catch (e) { /* fall through */ }
+      window.prompt(S.copy, url);
+    });
+    const again = dockButton('again', T.again, true, () => {
+      track('report_dock', { dock_action: 'new_check' });
+      const report = findReport();
+      const header = report && report.querySelector('.report-section');
+      const buttons = header ? header.querySelectorAll('.no-print button') : [];
+      const reset = buttons[buttons.length - 1];
+      if (reset) reset.click(); else window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+    dock.replaceChildren(stateEl, top, share, again, toast);
+    dockFill();
+  }
+  // The answer in the bar: the latest mileage with the verdict colour, or the verdict itself.
+  function dockFill() {
+    if (!dock) return;
+    const lang = curLang();
+    const T = TEXTS[lang];
+    const [tone, value] = mileageTile(lang, T);
+    const s = dock.querySelector('.vx-dock__state');
+    if (!s) return;
+    const name = vehicleName(state.vehicle);
+    s.replaceChildren(el('span', 'vx-dot vx-dot--' + tone), document.createTextNode(value + (name && window.innerWidth >= 640 ? ' · ' + name : '')));
+  }
+  function consentOpen() {
+    const host = document.getElementById('vx-consent');
+    const card = host && host.shadowRoot && host.shadowRoot.querySelector('.card');
+    return !!(card && card.isConnected && card.getClientRects().length);
+  }
+  function dockRefresh() {
+    dockTick = false;
+    if (!dock) return;
+    const report = currentReport();
+    let on = false;
+    if (report && box && box.isConnected) {
+      const b = box.getBoundingClientRect();
+      const r = report.getBoundingClientRect();
+      on = b.bottom < 0 && r.bottom > 160 && !consentOpen();
+    }
+    if (on && dockLang !== curLang()) dockBuild();
+    dock.classList.toggle('is-on', on);
+    dock.setAttribute('aria-hidden', on ? 'false' : 'true');
+    dock.inert = !on;
+  }
+  function dockSchedule() {
+    if (dockTick) return;
+    dockTick = true;
+    requestAnimationFrame(dockRefresh);
+  }
+  function dockUpdate() {
+    try {
+      if (!currentReport()) { if (dock) dockSchedule(); return; }
+      if (!dock || dockLang !== curLang()) dockBuild(); else dockFill();
+      dockSchedule();
+    } catch (e) { /* never break the page */ }
+  }
+
+  // ---------- 11. (2026-12-31) easier VIN entry ----------
+  // Pasting a whole line ("Рама: WVWZZZ1KZ8W123456, Golf") keeps just the VIN, and Cyrillic letters
+  // that look like Latin ones (А, В, Е, К, М, Н, О, Р, С, Т, У, Х) become Latin while typing.
+  // The site's own form then checks the VIN as usual. Analytics (consent only): vin_paste_cleaned.
+  const isVinInput = (t) => t instanceof HTMLInputElement && t.getAttribute('autocapitalize') === 'characters'
+    && t.id !== 'licence-plate' && !t.closest('.vx-gtp, .vx-gar, .vx-rem');
+  const toLatin = (s) => String(s).toUpperCase().replace(/[АВЕКМНОРСТУХ]/g, (ch) => CYR[ch] || ch);
+  function findVin(text) {
+    const t = toLatin(text);
+    const compact = t.replace(/[\s\-.]/g, '');
+    if (/^[A-Z0-9]{17}$/.test(compact)) return compact;
+    const single = t.match(/(?:^|[^A-Z0-9])([A-Z0-9]{17})(?![A-Z0-9])/);
+    if (single) return single[1];
+    for (const g of t.match(/(?:^|[^A-Z0-9])([A-Z0-9](?:[ -]?[A-Z0-9]){16})(?![A-Z0-9])/g) || []) {
+      const c = g.replace(/[^A-Z0-9]/g, '');
+      if (c.length === 17) return c;
+    }
+    return null;
+  }
+  const setValue = (input, v) => Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, v);
+  window.addEventListener('paste', (e) => {
+    try {
+      const input = e.target;
+      if (!isVinInput(input) || !e.clipboardData) return;
+      const text = e.clipboardData.getData('text') || '';
+      const vin = findVin(text);
+      if (!vin) return;
+      if (text.toUpperCase().replace(/[\s-]/g, '') === vin) return; // the site handles a plain VIN itself
+      e.preventDefault();
+      setValue(input, vin);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      track('vin_paste_cleaned', {});
+    } catch (err) { /* never break the page */ }
+  }, true);
+  window.addEventListener('input', (e) => {
+    try {
+      const input = e.target;
+      if (!isVinInput(input) || !/[А-Яа-я]/.test(input.value)) return;
+      const fixed = toLatin(input.value);
+      if (fixed !== input.value.toUpperCase()) setValue(input, fixed);
+    } catch (err) { /* never break the page */ }
+  }, true);
+
+  // ---------- 12. (2026-12-31) Dutch plates: where the full mileage readings are ----------
+  // RDW's open data has only its verdict on the readings. Under a Dutch plate result: the free
+  // RDW vehicle report (Voertuigrapport, for the owner or the trader) lists every reading, and for
+  // cars registered in the Netherlands after import from Belgium (since 13 Jan 2025) or Germany
+  // (since 3 Feb 2026) also the Belgian or German ones. While the car is still registered there,
+  // RDW's own check tells whether today's reading fits. Analytics (consent only): rdw_tip_click.
+  const NLT_TEXTS = {
+    bg: {
+      title: 'Къде са пълните показания на километража',
+      p1: 'Публичните данни на RDW дават само оценка дали записите са последователни. Списъкът с всички показания и дати е в RDW-Voertuigrapport — безплатен доклад, който собственикът или търговецът в Нидерландия изтегля от сайта на RDW. Поискай го от продавача или вносителя.',
+      p2: 'За коли, внесени в Нидерландия от Белгия след 13 януари 2025 г. или от Германия след 3 февруари 2026 г., докладът съдържа и белгийските или германските показания.',
+      p3: 'Колата още е регистрирана в Нидерландия: на сайта на RDW можеш да провериш дали сегашният пробег се вписва в историята (въвеждаш номера и точния пробег, резултатът идва по имейл).',
+      btn: 'Проверка на пробега в RDW', note: 'Външен сайт на нидерландски. VINTRAX не изпраща данни към него.',
+    },
+    en: {
+      title: 'Where the full odometer readings are',
+      p1: 'RDW’s public data only says whether the readings are consistent. The list of every reading with its date is in the RDW-Voertuigrapport, a free report the owner or the trader in the Netherlands downloads from the RDW website. Ask the seller or importer for it.',
+      p2: 'For cars imported into the Netherlands from Belgium after 13 January 2025 or from Germany after 3 February 2026, the report also lists the Belgian or German readings.',
+      p3: 'The car is still registered in the Netherlands: on the RDW website you can check whether today’s reading fits the history (enter the plate and the exact reading; the result comes by email).',
+      btn: 'RDW odometer check', note: 'External website in Dutch. VINTRAX sends it no data.',
+    },
+    it: {
+      title: 'Dove sono tutte le letture del contachilometri',
+      p1: 'I dati pubblici RDW dicono solo se le letture sono coerenti. L’elenco di tutte le letture con le date è nel RDW-Voertuigrapport, un report gratuito che il proprietario o il commerciante nei Paesi Bassi scarica dal sito RDW. Chiedilo al venditore o all’importatore.',
+      p2: 'Per le auto importate nei Paesi Bassi dal Belgio dopo il 13 gennaio 2025 o dalla Germania dopo il 3 febbraio 2026, il report contiene anche le letture belghe o tedesche.',
+      p3: 'L’auto è ancora immatricolata nei Paesi Bassi: sul sito RDW puoi verificare se la lettura attuale è coerente con lo storico (inserisci targa e chilometri esatti; il risultato arriva via email).',
+      btn: 'Verifica chilometri RDW', note: 'Sito esterno in olandese. VINTRAX non gli invia dati.',
+    },
+    de: {
+      title: 'Wo die vollständigen Kilometerstände stehen',
+      p1: 'Die öffentlichen RDW-Daten sagen nur, ob die Stände schlüssig sind. Die Liste aller Stände mit Datum steht im RDW-Voertuigrapport, einem kostenlosen Bericht, den der Halter oder der Händler in den Niederlanden auf der RDW-Website herunterlädt. Fragen Sie den Verkäufer oder Importeur danach.',
+      p2: 'Bei Autos, die nach dem 13. Januar 2025 aus Belgien oder nach dem 3. Februar 2026 aus Deutschland in die Niederlande eingeführt wurden, enthält der Bericht auch die belgischen oder deutschen Stände.',
+      p3: 'Das Auto ist noch in den Niederlanden zugelassen: Auf der RDW-Website können Sie prüfen, ob der heutige Stand zur Historie passt (Kennzeichen und genauen Stand eingeben, das Ergebnis kommt per E-Mail).',
+      btn: 'RDW-Kilometerprüfung', note: 'Externe Website auf Niederländisch. VINTRAX sendet ihr keine Daten.',
+    },
+    nl: {
+      title: 'Waar alle tellerstanden staan',
+      p1: 'De openbare RDW-gegevens zeggen alleen of de standen logisch zijn. De lijst met alle standen en data staat in het RDW-Voertuigrapport, een gratis rapport dat de eigenaar of de handelaar in Nederland van de RDW-website downloadt. Vraag de verkoper of importeur erom.',
+      p2: 'Bij auto’s die na 13 januari 2025 uit België of na 3 februari 2026 uit Duitsland in Nederland zijn ingevoerd, staan ook de Belgische of Duitse standen in het rapport.',
+      p3: 'De auto staat nog in Nederland geregistreerd: op de RDW-website kun je controleren of de huidige stand in de historie past (kenteken en exacte stand invullen; de uitslag komt per e-mail).',
+      btn: 'Tellerstand controleren bij de RDW', note: 'Externe website. VINTRAX stuurt er geen gegevens naartoe.',
+    },
+  };
+  const nlt = { plate: null, exported: null, card: null, lang: null, styled: false };
+  function nltAnchor() {
+    if (!nlt.plate) return null;
+    const main = document.querySelector('main.check-tool') || document.getElementById('main-content');
+    if (!main) return null;
+    const tag = [...main.querySelectorAll('span.font-mono')].find((s) => (s.textContent || '').replace(/\s/g, '') === nlt.plate + '·NL');
+    return tag ? tag.closest('section') : null;
+  }
+  function nltRender() {
+    gtpStyle();
+    if (!nlt.styled) { const st = document.createElement('style'); st.textContent = '.vx-nlt .vx-gtp__p + .vx-gtp__p{margin-top:10px}'; document.head.appendChild(st); nlt.styled = true; }
+    const lang = curLang();
+    const T = NLT_TEXTS[lang];
+    nlt.lang = lang;
+    if (!nlt.card) { nlt.card = el('aside', 'vx-gtp vx-nlt'); nlt.card.setAttribute('aria-labelledby', 'vx-nlt-title'); }
+    const head = el('div', 'vx-gtp__head');
+    const title = el('p', 'vx-gtp__title', T.title);
+    title.id = 'vx-nlt-title';
+    head.append(title, el('p', 'vx-gtp__source', 'RDW · Nederland'));
+    const body = el('div', 'vx-gtp__body');
+    body.append(el('p', 'vx-gtp__p', T.p1), el('p', 'vx-gtp__p', T.p2));
+    if (nlt.exported === false) {
+      body.append(el('p', 'vx-gtp__p', T.p3));
+      const a = el('a', 'vx-gtp__btn', T.btn);
+      a.href = 'https://tellerstandcontroleren.rdw.nl/';
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.addEventListener('click', () => track('rdw_tip_click', { rdw_link: 'odometer_check' }));
+      const actions = el('div', 'vx-gtp__actions');
+      actions.append(a);
+      body.append(actions, el('p', 'vx-gtp__note', T.note));
+    }
+    nlt.card.replaceChildren(head, body);
+  }
+  function nltPlace() {
+    try {
+      const anchor = nltAnchor();
+      if (!anchor) { if (nlt.card) { nlt.card.remove(); nlt.card = null; } return; }
+      if (!nlt.card || nlt.lang !== curLang()) nltRender();
+      if (nlt.card.previousElementSibling !== anchor) anchor.after(nlt.card);
+    } catch (e) { /* never break the page */ }
+  }
+
+  // ---------- 13. (2026-12-31) more usage statistics (Analytics, consent only) ----------
+  // What visitors use and where they get stuck; never a VIN, plate, email or typed number:
+  //   report_section_view  which parts of a VIN report come into view (once per part and VIN);
+  //   source_timing        how long each data source took and whether it answered;
+  //   section_expand       which questions and fold-outs are opened (their label);
+  //   language_switch      from and to which language;
+  //   vin_input_invalid    a VIN form sent with a wrong VIN: its length and the kind of mistake;
+  //   listing_compare_submit  the "does the listing mileage match" form is used (unit only);
+  //   report_print / page_print, scroll_depth (25/50/75/100 % of a page),
+  //   page_not_found (the missing address) and js_error (message and file, at most 3 per page).
+  const pagePath = () => location.pathname.slice(0, 120);
+  const seenSections = new Set();
+  let sectionObserver = null;
+  const watchedSections = new WeakSet();
+  function sectionWatch() {
+    try {
+      if (!('IntersectionObserver' in window) || !currentReport()) return;
+      if (!sectionObserver) {
+        sectionObserver = new IntersectionObserver((entries) => {
+          for (const e of entries) {
+            if (!e.isIntersecting || !state.vin) continue;
+            const part = e.target.id.replace(/^report-/, '');
+            const key = state.vin + '|' + part;
+            if (seenSections.has(key)) continue;
+            seenSections.add(key);
+            track('report_section_view', { report_section: part, site_language: curLang() });
+          }
+        }, { threshold: 0.35 });
+      }
+      for (const id of ['report-vehicle', 'report-history', 'report-insurance', 'report-recalls']) {
+        const node = document.getElementById(id);
+        if (node && !watchedSections.has(node)) { watchedSections.add(node); sectionObserver.observe(node); }
+      }
+    } catch (e) { /* never break the page */ }
+  }
+
+  function sourceTiming(name, sent, ms, ok) {
+    let api = name;
+    if (name === 'check-plate') api += '_' + String(sent.country || '').toUpperCase().replace(/[^A-Z]/g, '').slice(0, 2) + (sent.source === 'rta' ? '_rta' : '');
+    track('source_timing', { source_api: api, duration_ms: Math.max(0, Math.round(ms)), source_ok: ok ? 1 : 0 });
+  }
+
+  document.addEventListener('toggle', (e) => {
+    try {
+      const d = e.target;
+      if (!(d instanceof HTMLDetailsElement) || !d.open || d.closest('.vx-gar, .vx-lang, .vx-gtp')) return;
+      const s = d.querySelector('summary');
+      const label = s ? (s.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (label) track('section_expand', { expand_label: label, page_path: pagePath(), site_language: curLang() });
+    } catch (err) { /* ignore */ }
+  }, true);
+
+  document.addEventListener('click', (e) => {
+    try {
+      const a = e.target instanceof Element ? e.target.closest('a.vx-lang-item') : null;
+      if (!a || a.getAttribute('aria-current') === 'true') return;
+      track('language_switch', { language_from: curLang(), language_to: a.getAttribute('hreflang') || a.getAttribute('lang') || '', page_path: pagePath() });
+    } catch (err) { /* ignore */ }
+  }, true);
+
+  document.addEventListener('submit', (e) => {
+    try {
+      const form = e.target;
+      if (!(form instanceof HTMLFormElement)) return;
+      const vinInput = [...form.querySelectorAll('input')].find(isVinInput);
+      if (vinInput) {
+        const v = toLatin(vinInput.value).replace(/[\s-]/g, '').replace(/I/g, '1').replace(/[OQ]/g, '0');
+        if (!/^[A-HJ-NPR-Z0-9]{17}$/.test(v)) {
+          track('vin_input_invalid', { vin_length: v.length, invalid_reason: v.length === 0 ? 'empty' : v.length !== 17 ? 'length' : 'characters', site_language: curLang() });
+        }
+        return;
+      }
+      if (form.closest('#report-history')) {
+        const unit = form.querySelector('select');
+        track('listing_compare_submit', { mileage_unit: unit ? unit.value : '', site_language: curLang() });
+      }
+    } catch (err) { /* ignore */ }
+  }, true);
+
+  window.addEventListener('beforeprint', () => {
+    if (currentReport()) track('report_print', { site_language: curLang() });
+    else track('page_print', { page_path: pagePath() });
+  });
+
+  const scroll = { path: null, marks: new Set(), tick: false };
+  function scrollDepth() {
+    scroll.tick = false;
+    try {
+      if (scroll.path !== location.pathname) { scroll.path = location.pathname; scroll.marks = new Set(); }
+      const doc = document.documentElement;
+      const total = doc.scrollHeight - window.innerHeight;
+      if (total < 400) return;
+      const pct = (window.scrollY / total) * 100;
+      for (const mark of [25, 50, 75, 100]) {
+        if (pct + (mark === 100 ? 2 : 0) >= mark && !scroll.marks.has(mark)) {
+          scroll.marks.add(mark);
+          track('scroll_depth', { percent_scrolled: mark, page_path: pagePath() });
+        }
+      }
+    } catch (e) { /* ignore */ }
+  }
+  window.addEventListener('scroll', () => { if (!scroll.tick) { scroll.tick = true; setTimeout(scrollDepth, 400); } }, { passive: true });
+
+  let notFoundPath = null;
+  function notFoundCheck() {
+    if (/^404\b/.test(document.title || '') && notFoundPath !== location.pathname) {
+      notFoundPath = location.pathname;
+      track('page_not_found', { missing_path: pagePath(), page_referrer_host: (() => { try { return document.referrer ? new URL(document.referrer).host : ''; } catch (e) { return ''; } })() });
+    }
+  }
+
+  let jsErrors = 0;
+  window.addEventListener('error', (e) => {
+    try {
+      if (jsErrors >= 3 || !e || !e.message) return;
+      const file = String(e.filename || '');
+      if (file && !file.startsWith(location.origin)) return; // browser extensions and other sites
+      if (/ResizeObserver loop/.test(e.message)) return;
+      jsErrors += 1;
+      track('js_error', { error_message: String(e.message).slice(0, 100), error_file: file.split('/').pop().split('?')[0].slice(0, 60), error_line: e.lineno || 0, page_path: pagePath() });
+    } catch (err) { /* ignore */ }
+  });
+
   // Keep the box next to the report as the app re-renders, and remove it when the report goes away.
   const start = () => {
     let queued = false;
     new MutationObserver(() => {
       if (queued) return;
       queued = true;
-      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); remPlace(); statsLink(); }, 300);
+      setTimeout(() => { queued = false; place(); gtpPlace(); ndPlace(); remPlace(); statsLink(); nltPlace(); garPlaceHome(); recallTone(); dockUpdate(); sectionWatch(); notFoundCheck(); }, 300);
     }).observe(document.body, { childList: true, subtree: true });
     openPendingVin();
     prefillPlateCountry();
+    setTimeout(notFoundCheck, 1500);
     healthPing();
     statsLink();
     [1500, 4000, 8000].forEach((ms) => setTimeout(statsLink, ms));
